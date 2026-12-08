@@ -1,0 +1,5 @@
+out/
+chunks/
+final/
+*.blend1
+__pycache__/

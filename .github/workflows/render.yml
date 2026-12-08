@@ -1,0 +1,89 @@
+name: render
+run-name: render ${{ inputs.scene }} · ${{ inputs.samples }} éch. · ${{ inputs.chunks }} tranches
+
+on:
+  workflow_dispatch:
+    inputs:
+      scene: { description: Scène (scenes/scenes.py), required: true, type: string }
+      samples: { description: Échantillons au total, default: '512', type: string }
+      chunks: { description: Nombre de tranches (serveurs en parallèle), default: '4', type: string }
+      scale: { description: Échelle de la résolution, default: '1.0', type: string }
+      view: { description: Transformation de vue, default: AgX, type: string }
+      look: { description: Look AgX, default: AgX - Base Contrast, type: string }
+      exposure: { description: Exposition, default: '0', type: string }
+      extra: { description: Arguments en plus pour scenes.py, default: '', type: string }
+      merge_extra: { description: Arguments en plus pour merge.py (--rgba), default: '', type: string }
+
+env:
+  RESOLVFY_ASSETS: /home/runner/cache/assets
+  RESOLVFY_TEX: ${{ github.workspace }}/assets/tex
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - id: m
+        run: echo "matrix=$(python3 -c "import json; print(json.dumps(list(range(int('${{ inputs.chunks }}')))))")" >> "$GITHUB_OUTPUT"
+
+  render:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        chunk: ${{ fromJson(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: ~/cache
+          key: blender-5.2.2-assets-v1
+      - run: ci/setup.sh
+      - name: Rendu de la tranche ${{ matrix.chunk }}
+        run: |
+          per=$(( ${{ inputs.samples }} / ${{ inputs.chunks }} ))
+          off=$(( per * ${{ matrix.chunk }} ))
+          mkdir -p out
+          ~/cache/blender/blender -b --factory-startup -P scenes/scenes.py -- \
+            --scene "${{ inputs.scene }}" --out "out/${{ inputs.scene }}-${{ matrix.chunk }}.exr" \
+            --samples "$per" --offset "$off" --exr --device CPU --scale "${{ inputs.scale }}" ${{ inputs.extra }} \
+            2>&1 | grep -v '^Fra:' | tail -40
+          ls -la out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chunk-${{ matrix.chunk }}
+          path: out/*.exr
+          retention-days: 2
+          compression-level: 0
+
+  merge:
+    needs: render
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: ~/cache
+          key: blender-5.2.2-assets-v1
+      - run: ci/setup.sh
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: chunk-*
+          path: chunks
+          merge-multiple: true
+      - name: Fusion et débruitage
+        run: |
+          mkdir -p final
+          ~/cache/blender/blender -b --factory-startup -P scenes/merge.py -- \
+            --out "final/${{ inputs.scene }}.png" --view "${{ inputs.view }}" --look "${{ inputs.look }}" \
+            --exposure "${{ inputs.exposure }}" ${{ inputs.merge_extra }} chunks/*.exr 2>&1 | tail -20
+          rm -f final/*.part*.exr
+          ls -la final
+      - uses: actions/upload-artifact@v4
+        with:
+          name: final-${{ inputs.scene }}
+          path: final/
+          retention-days: 7
