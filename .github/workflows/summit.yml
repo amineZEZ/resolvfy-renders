@@ -7,7 +7,7 @@ on:
     inputs:
       res: { description: Résolution, default: '3840 2160', type: string }
       samples: { description: Échantillons par image, default: '96', type: string }
-      per_job: { description: Images par serveur, default: '6', type: string }
+      per_job: { description: Images par serveur, default: '1', type: string }
       first: { description: Première image, default: '1', type: string }
       last: { description: Dernière image, default: '120', type: string }
       extra: { description: Arguments en plus pour summit.py, default: '', type: string }
