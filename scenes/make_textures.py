@@ -90,6 +90,19 @@ def print_logo():
     d.text(((W - (bbox[2] - bbox[0])) / 2 - bbox[0], (H - (bbox[3] - bbox[1])) / 2 - bbox[1]), 'Resolvfy', font=f, fill=INK + (255,))
     word.save(OUT / 'print_word.png')
 
+    # Logotype du 09/12 : le R fait la capitale de « Resolvfy » (brand/logo).
+    lock = Image.open(OUT / 'logo_tex-encre.png').convert('RGBA')
+    lock.save(OUT / 'print_lockup.png')
+
+
+def lockup(color_file, height):
+    """Le logotype à la hauteur voulue (px), depuis les rendus 4096 px de brand/logo."""
+    im = Image.open(OUT / color_file).convert('RGBA')
+    bbox = im.getbbox()
+    im = im.crop(bbox)
+    w = round(im.width * height / im.height)
+    return im.resize((w, int(height)), Image.LANCZOS)
+
 
 # --- 2. Ruban adhésif : 50 mm de large, motif répété tous les 250 mm --------------
 def tape():
@@ -99,17 +112,11 @@ def tape():
     # Le texte court le long du ruban : on dessine à plat puis on tourne.
     strip = Image.new('RGBA', (H, W), (0, 0, 0, 0))
     d = ImageDraw.Draw(strip)
-    f = font(INTER, 15 * PX, 620)
-    word = 'Resolvfy'
-    bbox = d.textbbox((0, 0), word, font=f)
-    tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
-    mark = 22 * PX
-    unit = mark + 5 * PX + tw
-    x0 = (H / 2 - unit) / 2
+    lock = lockup('logo_tex-blanc.png', 17 * PX)
+    x0 = (H / 2 - lock.width) / 2
     for k in range(2):
-        x = x0 + k * H / 2
-        draw_mark(strip, x, (W - mark) / 2, mark, (255, 255, 255, 255), (255, 255, 255, 255), hole=(0, 0, 0, 0))
-        d.text((x + mark + 5 * PX - bbox[0], (W - th) / 2 - bbox[1]), word, font=f, fill=(255, 255, 255, 255))
+        x = int(x0 + k * H / 2)
+        strip.alpha_composite(lock, (x, int((W - lock.height) / 2)))
     # Deux filets fins près des bords, comme sur les rubans imprimés.
     for yy in (4 * PX, W - 4 * PX):
         d.rectangle([0, yy - PX // 2, H, yy + PX // 2], fill=(255, 255, 255, 120))
@@ -138,8 +145,8 @@ def label():
         d.text((x, y), s, font=font(fnt, size, wght), fill=fill, anchor=anchor)
 
     # En-tête
-    draw_mark(img, m, m - PX, 11 * PX, ink, ink, hole=(250, 250, 247))
-    t(m + 13 * PX, m + 0.6 * PX, 'Resolvfy', int(6.2 * PX), wght=650)
+    lock = lockup('logo_tex-encre-plein.png', 7.4 * PX)
+    img.paste(lock, (m, int(m + 0.4 * PX)), lock)
     t(W - m, m + 1.2 * PX, 'COLIS SUIVI', int(3.4 * PX), fnt=MONO_B, anchor='ra')
     t(W - m, m + 5.6 * PX, '1,2 kg · 08/12/26', int(3.0 * PX), fnt=MONO, anchor='ra')
     y = m + 14 * PX

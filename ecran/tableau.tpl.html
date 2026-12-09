@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Resolvfy · tableau de bord (écran du héros, v2)</title>
+<!-- Capturé en 1490 × 1000 à l'échelle 2,577 (3840 × 2577, 4K) : l'écran de l'ordinateur dans la
+     scène 3D, puis l'image sur laquelle le défilement du héros se termine. Format de la dalle (1,49).
+     Généré depuis tableau.tpl.html par build_ecran.py (le logotype y est injecté). -->
+<style>
+@font-face { font-family: Inter; src: url(../../../../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2) format('woff2'); font-weight: 100 900; }
+@font-face { font-family: Serif; src: url(../../../../node_modules/@fontsource/instrument-serif/files/instrument-serif-latin-400-normal.woff2) format('woff2'); }
+@font-face { font-family: Serif; font-style: italic; src: url(../../../../node_modules/@fontsource/instrument-serif/files/instrument-serif-latin-400-italic.woff2) format('woff2'); }
+@font-face { font-family: Mono; src: url(../../../../node_modules/geist/dist/fonts/geist-mono/GeistMono-Regular.ttf); }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg: #0b0c0f; --side: #090a0d; --panel: #14151a; --panel2: #1a1b21; --line: rgba(255,255,255,.075); --line2: rgba(255,255,255,.12);
+  --text: #f4f5f7; --muted: #8d919b; --dim: #5c606a;
+  --blue: #3a74ff; --blue-d: #0054f9; --blue-l: #9dbaff; --green: #3ccf86; --amber: #f5b14a; --red: #f0625a; --violet: #9b7bff;
+}
+html, body { width: 1490px; height: 1000px; background: var(--bg); color: var(--text); font-family: Inter, sans-serif; font-size: 13px; -webkit-font-smoothing: antialiased; overflow: hidden; font-feature-settings: 'cv11', 'ss01'; }
+.app { display: grid; grid-template-columns: 232px 1fr; height: 100%; }
+
+/* Barre latérale */
+aside { border-right: 1px solid var(--line); padding: 22px 14px 16px; display: flex; flex-direction: column; gap: 20px; background: var(--side); }
+.brand { padding: 2px 8px 0; height: 30px; display: flex; align-items: center; }
+.brand svg { height: 25px; width: auto; }
+.shop { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 11px; background: var(--panel); }
+.shop i { flex: none; width: 28px; height: 28px; border-radius: 8px; background: linear-gradient(135deg,#f1e1cc,#b98f67); display: grid; place-items: center; font-style: normal; font-weight: 700; color: #3b2a1a; font-size: 11.5px; }
+.shop span { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
+.shop b { font-weight: 600; }
+.shop small { color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shop svg { margin-left: auto; flex: none; color: var(--dim); }
+nav { display: flex; flex-direction: column; gap: 2px; }
+nav a { display: flex; align-items: center; gap: 11px; padding: 8px 10px; border-radius: 9px; color: #aeb2bb; text-decoration: none; font-weight: 480; }
+nav a.on { background: linear-gradient(180deg, #1d1e25, #18191f); color: var(--text); box-shadow: inset 0 0 0 1px var(--line), 0 1px 0 rgba(255,255,255,.04) inset; }
+nav a svg { width: 16px; height: 16px; flex: none; }
+nav a.on svg { color: var(--blue-l); }
+nav a em { margin-left: auto; font-style: normal; font-size: 11px; padding: 1px 7px; border-radius: 99px; background: rgba(58,116,255,.18); color: var(--blue-l); font-weight: 600; }
+nav h6 { font-size: 10.5px; letter-spacing: .09em; text-transform: uppercase; color: var(--dim); font-weight: 600; padding: 14px 10px 6px; }
+.pilot { margin-top: auto; padding: 14px; border-radius: 13px; border: 1px solid rgba(58,116,255,.28); background: radial-gradient(120% 90% at 0% 0%, rgba(58,116,255,.22), rgba(58,116,255,.04) 60%), var(--panel); }
+.pilot-h { display: flex; align-items: center; justify-content: space-between; }
+.pilot-h b { font-weight: 600; }
+.switch { width: 32px; height: 19px; border-radius: 99px; background: var(--blue-d); position: relative; box-shadow: 0 0 12px rgba(0,84,249,.6); }
+.switch::after { content: ''; position: absolute; right: 2.5px; top: 2.5px; width: 14px; height: 14px; border-radius: 50%; background: #fff; }
+.pilot p { color: var(--muted); font-size: 11.5px; line-height: 1.45; margin-top: 6px; }
+.meter { margin-top: 12px; }
+.meter div { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--muted); }
+.meter div b { color: var(--text); font-weight: 560; font-variant-numeric: tabular-nums; }
+.meter > span { display: block; height: 5px; border-radius: 9px; background: rgba(255,255,255,.08); margin-top: 7px; overflow: hidden; }
+.meter > span i { display: block; height: 100%; width: 31%; border-radius: 9px; background: linear-gradient(90deg, #2a62ff, #7aa2ff); }
+
+/* Contenu */
+main { padding: 20px 28px 24px; display: flex; flex-direction: column; gap: 18px; min-width: 0; background: radial-gradient(70% 40% at 70% -10%, rgba(58,116,255,.09), transparent 70%); }
+.top { display: flex; align-items: center; gap: 12px; }
+.search { flex: 1; display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 14px; border: 1px solid var(--line); border-radius: 11px; background: var(--panel); color: var(--dim); }
+.search kbd { margin-left: auto; font-family: Mono; font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px; }
+.btn { height: 38px; padding: 0 15px; border-radius: 11px; display: inline-flex; align-items: center; gap: 8px; font-weight: 560; border: 1px solid var(--line); background: var(--panel); color: var(--text); white-space: nowrap; }
+.btn.primary { background: #fff; color: #0b0c0f; border-color: transparent; box-shadow: 0 6px 20px -8px rgba(255,255,255,.5); }
+.bell { width: 38px; justify-content: center; padding: 0; position: relative; }
+.bell::after { content: ''; position: absolute; top: 9px; right: 10px; width: 7px; height: 7px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 0 2px var(--panel); }
+.avatar { width: 38px; height: 38px; border-radius: 50%; background: linear-gradient(135deg,#ffd7b8,#d08a5c); display: grid; place-items: center; font-weight: 650; color: #4a2510; }
+.hello { display: flex; align-items: flex-end; justify-content: space-between; }
+.hello h1 { font-family: Serif; font-weight: 400; font-size: 42px; letter-spacing: -.015em; line-height: 1; }
+.hello h1 em { font-style: italic; color: #b9bdc6; }
+.hello p { color: var(--muted); margin-top: 9px; font-size: 13.5px; }
+.live { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 99px; background: rgba(60,207,134,.1); color: #7fe3b0; font-weight: 560; border: 1px solid rgba(60,207,134,.22); }
+.live i { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 4px rgba(60,207,134,.18); }
+.chips { display: flex; gap: 6px; align-items: center; }
+.chip { padding: 7px 12px; border-radius: 99px; border: 1px solid var(--line); color: #c4c7ce; background: var(--panel); font-weight: 500; }
+.chip.on { background: #fff; color: #0b0c0f; border-color: transparent; font-weight: 600; }
+
+/* Bandeau mis en avant */
+.hero { position: relative; overflow: hidden; display: grid; grid-template-columns: 1.25fr 1fr 1fr 1fr; gap: 0; border-radius: 16px; background: linear-gradient(120deg, #0f3fd6 0%, #1f5cff 38%, #3a74ff 70%, #5b8cff 100%); box-shadow: 0 20px 50px -24px rgba(0,84,249,.8), inset 0 1px 0 rgba(255,255,255,.25); }
+.hero::before { content: ''; position: absolute; right: -60px; top: -120px; width: 420px; height: 420px; border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,.28), transparent 65%); }
+.hero::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, rgba(255,255,255,.035) 0 1px, transparent 1px 44px); }
+.hero > div { position: relative; z-index: 1; padding: 18px 20px; }
+.hero > div + div { border-left: 1px solid rgba(255,255,255,.16); }
+.hero .lead span { font-size: 11px; letter-spacing: .09em; text-transform: uppercase; color: rgba(255,255,255,.72); font-weight: 600; }
+.hero .lead h2 { font-family: Serif; font-weight: 400; font-size: 27px; line-height: 1.08; margin-top: 8px; letter-spacing: -.01em; }
+.hero .lead h2 em { font-style: italic; }
+.hero .stat span { color: rgba(255,255,255,.75); font-weight: 500; }
+.hero .stat b { display: block; font-size: 34px; font-weight: 600; letter-spacing: -.025em; margin-top: 8px; font-variant-numeric: tabular-nums; }
+.hero .stat b small { font-size: 16px; font-weight: 500; color: rgba(255,255,255,.7); }
+.hero .stat em { display: inline-flex; align-items: center; gap: 5px; margin-top: 6px; font-style: normal; font-size: 12px; padding: 2px 8px; border-radius: 99px; background: rgba(255,255,255,.16); }
+
+/* Indicateurs */
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.card { background: linear-gradient(180deg, #16171c, #131419); border: 1px solid var(--line); border-radius: 14px; box-shadow: inset 0 1px 0 rgba(255,255,255,.03); }
+.kpi { padding: 14px 16px 10px; display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; gap: 6px 8px; }
+.kpi > span { grid-column: 1 / 3; color: var(--muted); font-weight: 500; display: flex; align-items: center; gap: 8px; }
+.kpi > span .delta { margin-left: auto; }
+.kpi b { font-size: 27px; font-weight: 580; letter-spacing: -.025em; font-variant-numeric: tabular-nums; align-self: end; }
+.kpi b small { font-size: 14px; color: var(--muted); font-weight: 500; }
+.kpi svg { align-self: end; }
+.delta { font-style: normal; font-size: 11.5px; padding: 2px 7px; border-radius: 99px; font-weight: 600; }
+.delta.ok { background: rgba(60,207,134,.13); color: #7fe3b0; }
+.delta.warn { background: rgba(245,177,74,.13); color: #f8c97c; }
+.delta.blue { background: rgba(58,116,255,.16); color: var(--blue-l); }
+.dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+
+/* Grille principale */
+.grid { display: grid; grid-template-columns: 1.5fr 1fr; gap: 12px; min-height: 0; flex: 1; }
+.panel-h { display: flex; align-items: center; justify-content: space-between; padding: 15px 18px 4px; }
+.panel-h h3 { font-size: 14px; font-weight: 600; }
+.panel-h span { color: var(--muted); font-size: 12px; }
+.legend { display: flex; gap: 16px; color: var(--muted); font-size: 12px; padding: 2px 18px 0; }
+.legend i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.chart { position: relative; padding: 4px 10px 10px 6px; }
+.tip { position: absolute; padding: 10px 12px; border-radius: 11px; background: rgba(28,29,36,.96); border: 1px solid var(--line2); box-shadow: 0 16px 34px -14px rgba(0,0,0,.8); font-size: 12px; line-height: 1.55; min-width: 168px; }
+.tip b { display: block; font-weight: 600; margin-bottom: 3px; }
+.tip div { display: flex; justify-content: space-between; gap: 14px; color: var(--muted); }
+.tip div strong { color: var(--text); font-weight: 560; font-variant-numeric: tabular-nums; }
+.right { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.case { display: grid; grid-template-columns: 32px 1fr auto; gap: 11px; align-items: center; padding: 10px 18px; border-top: 1px solid var(--line); }
+.case .av { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-weight: 650; font-size: 11.5px; color: #fff; }
+.case b { font-weight: 560; }
+.case small { display: block; color: var(--muted); margin-top: 2px; font-size: 11.5px; }
+.tag { font-size: 11px; padding: 3px 9px; border-radius: 99px; font-weight: 600; white-space: nowrap; }
+.tag.blue { background: rgba(58,116,255,.16); color: var(--blue-l); }
+.tag.green { background: rgba(60,207,134,.13); color: #7fe3b0; }
+.tag.amber { background: rgba(245,177,74,.14); color: #f8c97c; }
+.feed { padding: 6px 18px 12px; display: flex; flex-direction: column; }
+.ev { display: grid; grid-template-columns: 26px 1fr auto; gap: 10px; align-items: start; padding: 7px 0; position: relative; }
+.ev:not(:last-child)::before { content: ''; position: absolute; left: 12.5px; top: 30px; bottom: -6px; width: 1px; background: var(--line2); }
+.ev i { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; }
+.ev i svg { width: 14px; height: 14px; }
+.ev b { font-weight: 560; display: block; }
+.ev small { color: var(--muted); font-size: 11.5px; }
+.ev time { font-family: Mono; font-size: 11px; color: var(--dim); padding-top: 2px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <div class="brand">%%LOGO%%</div>
+    <div class="shop"><i>ML</i><span><b>Maison Lina</b><small>maison-lina.myshopify.com</small></span>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></svg></div>
+    <nav>
+      <a class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Accueil</a>
+      <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg>Dossiers<em>4</em></a>
+      <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8"/></svg>Colis suivis</a>
+      <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h10M4 18h6"/></svg>Règles</a>
+      <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H8l-4 4z"/></svg>Messages</a>
+      <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10v18H7zM10 8h4M10 12h4M10 16h2"/></svg>Journal</a>
+      <h6>Boutique</h6>
+      <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>Chat Boutique</a>
+      <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3.9a7 7 0 0 0-2-1.2L14 3h-4l-.6 2.6a7 7 0 0 0-2 1.2l-2.3-.9-2 3.4 2 1.5A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.5 2 3.4 2.3-.9c.6.5 1.3.9 2 1.2L10 21h4l.6-2.6c.7-.3 1.4-.7 2-1.2l2.3.9 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z"/></svg>Réglages</a>
+    </nav>
+    <div class="pilot">
+      <div class="pilot-h"><b>Autopilote</b><span class="switch"></span></div>
+      <p>Resolvfy agit seul, toujours sous vos plafonds.</p>
+      <div class="meter"><div><span>Plafond du mois</span><b>186 € / 600 €</b></div><span><i></i></span></div>
+    </div>
+  </aside>
+
+  <main>
+    <div class="top">
+      <div class="search"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>Rechercher une commande, un colis, un client<kbd>⌘ K</kbd></div>
+      <div class="chips"><span class="chip on">7 jours</span><span class="chip">30 jours</span><span class="chip">Trimestre</span></div>
+      <span class="btn bell"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0"/></svg></span>
+      <span class="btn primary">+ Nouvelle règle</span>
+      <span class="avatar">LM</span>
+    </div>
+
+    <div class="hello">
+      <div><h1>Bonjour, Léa. <em>Tout est sous contrôle.</em></h1><p>Mardi 8 décembre · 23 colis en retard cette semaine, 21 clients déjà prévenus, aucun litige ouvert.</p></div>
+      <span class="live"><i></i>Resolvfy veille · 1 284 colis</span>
+    </div>
+
+    <div class="hero">
+      <div class="lead"><span>Cette semaine</span><h2>21 clients rassurés <em>avant même</em> de vous écrire.</h2></div>
+      <div class="stat"><span>Clients prévenus</span><b>21<small> / 23</small></b><em>91 % sans intervention</em></div>
+      <div class="stat"><span>Gestes accordés</span><b>186,40 €</b><em>sous le plafond de 600 €</em></div>
+      <div class="stat"><span>Litiges ouverts</span><b>0</b><em>contre 3 le mois dernier</em></div>
+    </div>
+
+    <div class="kpis">
+      <div class="card kpi"><span><i class="dot" style="background:var(--blue)"></i>Colis en route<em class="delta blue">4 transporteurs</em></span><b>1 284</b><svg width="96" height="34" data-spark="blue" data-v="30,34,31,38,36,42,40,47,45,52"></svg></div>
+      <div class="card kpi"><span><i class="dot" style="background:var(--amber)"></i>En retard<em class="delta warn">+4 hier</em></span><b>23</b><svg width="96" height="34" data-spark="amber" data-v="12,10,14,11,9,13,16,15,19,23"></svg></div>
+      <div class="card kpi"><span><i class="dot" style="background:var(--green)"></i>Temps de réponse<em class="delta ok">−98 %</em></span><b>1,2<small> s</small></b><svg width="96" height="34" data-spark="green" data-v="40,36,30,22,15,10,6,4,3,2"></svg></div>
+      <div class="card kpi"><span><i class="dot" style="background:var(--violet)"></i>Tickets évités<em class="delta ok">cette semaine</em></span><b>38</b><svg width="96" height="34" data-spark="violet" data-v="8,12,11,17,19,22,25,29,33,38"></svg></div>
+    </div>
+
+    <div class="grid">
+      <div class="card" style="display:flex;flex-direction:column">
+        <div class="panel-h"><h3>Retards détectés et clients prévenus</h3><span>7 derniers jours</span></div>
+        <div class="legend"><span><i style="background:var(--blue)"></i>Clients prévenus</span><span><i style="background:#f5b14a"></i>Retards détectés</span></div>
+        <div class="chart" id="chart"></div>
+      </div>
+      <div class="right">
+        <div class="card">
+          <div class="panel-h"><h3>Dossiers en cours</h3><span>Tout voir →</span></div>
+          <div class="case"><span class="av" style="background:linear-gradient(135deg,#5b8cff,#2a4fd6)">CR</span><div><b>Camille R. · #1042</b><small>Colissimo · 2 jours de retard</small></div><span class="tag green">Prévenue · code 10 %</span></div>
+          <div class="case"><span class="av" style="background:linear-gradient(135deg,#f5b14a,#c7781b)">TB</span><div><b>Thomas B. · #1039</b><small>Mondial Relay · point relais saturé</small></div><span class="tag blue">Message envoyé</span></div>
+          <div class="case"><span class="av" style="background:linear-gradient(135deg,#9b7bff,#5b3fd6)">IN</span><div><b>Inès N. · #1031</b><small>Chronopost · aucun scan depuis 5 jours</small></div><span class="tag amber">À valider · renvoi</span></div>
+          <div class="case"><span class="av" style="background:linear-gradient(135deg,#3ccf86,#178a52)">HM</span><div><b>Hugo M. · #1027</b><small>Colissimo · livré, dossier clos</small></div><span class="tag green">Résolu</span></div>
+        </div>
+        <div class="card" style="flex:1">
+          <div class="panel-h"><h3>Activité en direct</h3><span>journal scellé</span></div>
+          <div class="feed">
+            <div class="ev"><i style="background:rgba(245,177,74,.14);color:#f8c97c"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 8v5M12 16.5v.5"/><circle cx="12" cy="12" r="9"/></svg></i><div><b>Retard détecté</b><small>#1042 · date promise dépassée de 2 jours</small></div><time>08:59:58</time></div>
+            <div class="ev"><i style="background:rgba(58,116,255,.16);color:var(--blue-l)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12V8H6a2 2 0 0 1 0-4h12v4M4 6v12a2 2 0 0 0 2 2h14v-4"/><circle cx="17" cy="14" r="1"/></svg></i><div><b>Code créé dans Shopify</b><small>MERCI-K7P2WQ9D · 10 % · usage unique</small></div><time>09:00:00</time></div>
+            <div class="ev"><i style="background:rgba(60,207,134,.13);color:#7fe3b0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16v12H4z"/><path d="M4 7l8 6 8-6"/></svg></i><div><b>E-mail vérifié et envoyé</b><small>0 écart avec les faits · Camille R.</small></div><time>09:00:01</time></div>
+            <div class="ev"><i style="background:rgba(155,123,255,.15);color:#c3b0ff"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></i><div><b>Chat Boutique</b><small>Thomas B. a suivi son colis sur le site</small></div><time>09:12:40</time></div>
+            <div class="ev"><i style="background:rgba(60,207,134,.13);color:#7fe3b0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.2 4.2L19 7"/></svg></i><div><b>Dossier clos</b><small>#1027 · livré, client satisfait</small></div><time>09:31:07</time></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+<script>
+const COLORS = { blue: '#3a74ff', amber: '#f5b14a', green: '#3ccf86', violet: '#9b7bff' };
+function smoothPath(pts) {
+  let d = `M${pts[0][0]},${pts[0][1]}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
+    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
+    const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+    d += ` C${c1[0].toFixed(1)},${c1[1].toFixed(1)} ${c2[0].toFixed(1)},${c2[1].toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;
+  }
+  return d;
+}
+document.querySelectorAll('[data-spark]').forEach((svg, k) => {
+  const v = svg.dataset.v.split(',').map(Number), c = COLORS[svg.dataset.spark];
+  const w = 96, h = 34, mn = Math.min(...v), mx = Math.max(...v);
+  const pts = v.map((y, i) => [2 + (i * (w - 4)) / (v.length - 1), 3 + (1 - (y - mn) / (mx - mn)) * (h - 8)]);
+  const line = smoothPath(pts);
+  svg.innerHTML = `<defs><linearGradient id="s${k}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity=".35"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient></defs>
+    <path d="${line} L${w - 2},${h} L2,${h} Z" fill="url(#s${k})"/><path d="${line}" fill="none" stroke="${c}" stroke-width="1.8" stroke-linecap="round"/>
+    <circle cx="${pts.at(-1)[0]}" cy="${pts.at(-1)[1]}" r="2.6" fill="${c}"/>`;
+});
+(function chart() {
+  const el = document.getElementById('chart');
+  const W = 700, H = 452, L = 34, R = 12, T = 14, B = 28;
+  const days = ['mer.', 'jeu.', 'ven.', 'sam.', 'dim.', 'lun.', 'mar.'];
+  const late = [11, 12, 14, 8, 6, 16, 15], told = [10, 12, 13, 8, 5, 14, 14];
+  const max = 20, x = (i) => L + (i * (W - L - R)) / (days.length - 1), y = (v) => T + (1 - v / max) * (H - T - B);
+  const P = (a) => a.map((v, i) => [x(i), y(v)]);
+  let g = '';
+  for (let v = 0; v <= max; v += 5) g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="rgba(255,255,255,.06)"/><text x="${L - 10}" y="${y(v) + 4}" text-anchor="end" fill="#5c606a" font-family="Mono" font-size="11">${v}</text>`;
+  days.forEach((d, i) => g += `<text x="${x(i)}" y="${H - 6}" text-anchor="middle" fill="#8d919b" font-size="12" font-family="Inter">${d}</text>`);
+  const pl = smoothPath(P(late)), pt = smoothPath(P(told));
+  const hx = x(5), hy = y(told[5]);
+  el.innerHTML = `<svg width="100%" viewBox="0 0 ${W} ${H}">
+    <defs>
+      <linearGradient id="gb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a74ff" stop-opacity=".45"/><stop offset="1" stop-color="#3a74ff" stop-opacity="0"/></linearGradient>
+      <linearGradient id="ga" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f5b14a" stop-opacity=".16"/><stop offset="1" stop-color="#f5b14a" stop-opacity="0"/></linearGradient>
+      <filter id="glow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="5"/></filter>
+    </defs>
+    ${g}
+    <path d="${pl} L${x(6)},${y(0)} L${x(0)},${y(0)} Z" fill="url(#ga)"/>
+    <path d="${pl}" fill="none" stroke="#f5b14a" stroke-width="2" stroke-dasharray="5 5" stroke-linecap="round"/>
+    <path d="${pt} L${x(6)},${y(0)} L${x(0)},${y(0)} Z" fill="url(#gb)"/>
+    <path d="${pt}" fill="none" stroke="#3a74ff" stroke-width="7" opacity=".45" filter="url(#glow)"/>
+    <path d="${pt}" fill="none" stroke="#6f9bff" stroke-width="2.6" stroke-linecap="round"/>
+    <line x1="${hx}" x2="${hx}" y1="${T}" y2="${y(0)}" stroke="rgba(255,255,255,.18)" stroke-dasharray="3 4"/>
+    <circle cx="${hx}" cy="${hy}" r="9" fill="#3a74ff" opacity=".25"/><circle cx="${hx}" cy="${hy}" r="4.5" fill="#fff" stroke="#3a74ff" stroke-width="2.5"/>
+    <circle cx="${hx}" cy="${y(late[5])}" r="3.5" fill="#f5b14a"/>
+  </svg>
+  <div class="tip" style="left:${(hx / W) * 100 - 30}%;top:4px"><b>Lundi 7 décembre</b><div>Retards détectés<strong>16</strong></div><div>Clients prévenus<strong>14</strong></div><div>Tickets évités<strong>11</strong></div></div>`;
+})();
+</script>
+</body>
+</html>

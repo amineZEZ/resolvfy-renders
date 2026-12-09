@@ -22,3 +22,6 @@ if [ ! -f "$A/studio_small_08_2k.exr" ]; then
   curl -sSL -o "$A/studio_small_08_2k.exr" https://dl.polyhaven.org/file/ph-assets/HDRIs/exr/2k/studio_small_08_2k.exr
 fi
 "$C/blender/blender" --version | head -1
+# Herbe, sol et bois du héros (Poly Haven, CC0), versionnés dans assets/ph.
+mkdir -p "$A/ph"
+cp -Rn "$GITHUB_WORKSPACE/assets/ph/." "$A/ph/" 2>/dev/null || true

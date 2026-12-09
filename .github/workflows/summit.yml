@@ -1,0 +1,84 @@
+name: summit
+run-name: héros 4K · ${{ inputs.res }} · ${{ inputs.samples }} éch. · ${{ inputs.per_job }} images par serveur
+
+# Les 120 images du héros (summit.py), réparties sur autant de serveurs que possible.
+on:
+  workflow_dispatch:
+    inputs:
+      res: { description: Résolution, default: '3840 2160', type: string }
+      samples: { description: Échantillons par image, default: '96', type: string }
+      per_job: { description: Images par serveur, default: '6', type: string }
+      first: { description: Première image, default: '1', type: string }
+      last: { description: Dernière image, default: '120', type: string }
+      extra: { description: Arguments en plus pour summit.py, default: '', type: string }
+
+env:
+  RESOLVFY_ASSETS: /home/runner/cache/assets
+  RESOLVFY_TEX: ${{ github.workspace }}/assets/tex
+  RESOLVFY_DEVICE: CPU
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - id: m
+        run: |
+          echo "matrix=$(python3 -c "
+          import json
+          a, b, n = ${{ inputs.first }}, ${{ inputs.last }}, ${{ inputs.per_job }}
+          print(json.dumps([[s, min(s + n - 1, b)] for s in range(a, b + 1, n)]))")" >> "$GITHUB_OUTPUT"
+
+  render:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        range: ${{ fromJson(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: ~/cache
+          key: blender-5.2.2-assets-v1
+      - run: ci/setup.sh
+      - name: Images ${{ matrix.range[0] }} à ${{ matrix.range[1] }}
+        run: |
+          mkdir -p out
+          ~/cache/blender/blender -b --factory-startup -P scenes/summit.py -- \
+            --out "out/f_####" --res ${{ inputs.res }} --samples "${{ inputs.samples }}" \
+            --frames ${{ matrix.range[0] }} ${{ matrix.range[1] }} ${{ inputs.extra }} \
+            2>&1 | grep -E 'Saved|Error|error|Time' | tail -40
+          ls -la out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frames-${{ matrix.range[0] }}
+          path: out/*.png
+          retention-days: 7
+          compression-level: 0
+
+  still:
+    if: ${{ inputs.first == '1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: ~/cache
+          key: blender-5.2.2-assets-v1
+      - run: ci/setup.sh
+      - name: Plan fixe du sommet (appel final)
+        run: |
+          mkdir -p out
+          ~/cache/blender/blender -b --factory-startup -P scenes/summit.py -- \
+            --out out/sommet.png --res ${{ inputs.res }} --samples 160 --dist 7.5 2>&1 | grep -E 'Saved|Error|error' | tail -20
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sommet
+          path: out/sommet.png
+          retention-days: 7

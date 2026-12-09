@@ -211,10 +211,13 @@ def _flexo_print(t, coord, base, rough, logo):
         L.new(comb.outputs['Vector'], img.inputs['Vector'])
         return img
 
-    layers = [decal(TEX / 'print_logo.png', size, size, 0, 0)]
     if logo.get('word', True):
-        ww = size * 1.9
-        layers.append(decal(TEX / 'print_word.png', ww, ww * 768 / 4096, 0, -size * 0.72))
+        # Logotype du 09/12 : le R du symbole, puis « esolvfy » (un seul R).
+        lock = load_image(TEX / 'print_lockup.png')
+        lw = size * 2.55
+        layers = [decal(TEX / 'print_lockup.png', lw, lw * lock.size[1] / lock.size[0], 0, -size * 0.28)]
+    else:
+        layers = [decal(TEX / 'print_logo.png', size, size, 0, 0)]
 
     # Encre irrégulière : quelques manques, comme une vraie impression sur carton.
     spec = node(t, 'ShaderNodeTexNoise')
@@ -676,6 +679,7 @@ def render_settings(res=(1600, 1600), samples=256, device='GPU', denoise=True, e
     c.blur_glossy = 0.5
     c.sample_clamp_indirect = 8.0
     c.film_exposure = 1.0
+    device = os.environ.get('RESOLVFY_DEVICE', device)  # serveurs sans carte graphique : CPU
     if device == 'GPU':
         prefs = bpy.context.preferences.addons['cycles'].preferences
         for kind in ('METAL', 'OPTIX', 'CUDA', 'HIP', 'ONEAPI'):
