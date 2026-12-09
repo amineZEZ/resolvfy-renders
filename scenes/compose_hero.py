@@ -1,5 +1,5 @@
-"""Images du héros 3D : premier plan (summit.py, film transparent) posé sur la
-mer de nuages, puis AVIF + WebP en 3840, 2560, 1600 et 960 px pour le lecteur au défilement.
+"""Images du héros 3D : images de summit.py (atelier complet, opaques depuis le 09/12 ;
+les anciennes, sur film transparent, sont posées sur la plaque de nuages), puis AVIF + WebP en 3840, 2560, 1600 et 960 px pour le lecteur au défilement.
 
   python3 compose_hero.py out/frames4k ../../../public/brand/3d/heros [--plate out/plate4k.png] [--only 1,60,120]
 
@@ -33,9 +33,7 @@ def main():
     if '--only' in sys.argv:
         only = {int(x) for x in sys.argv[sys.argv.index('--only') + 1].split(',')}
     plate_path = Path(sys.argv[sys.argv.index('--plate') + 1]) if '--plate' in sys.argv else PLATE
-    plate = Image.open(plate_path).convert('RGB')
-    if plate.size != (W, H):
-        plate = plate.resize((W, H), Image.LANCZOS)
+    plate = None
     frames = sorted(src.glob('f_*.png'))
     n = 120
     for w in SIZES:
@@ -45,24 +43,36 @@ def main():
         if only and i not in only:
             continue
         t = (i - 1) / (n - 1)
+        fg = Image.open(path)
+        if fg.mode == 'RGB':  # image opaque : le décor est déjà dans le rendu
+            im = fg if fg.size == (W, H) else fg.resize((W, H), Image.LANCZOS)
+            encode(im, i, dst)
+            continue
+        if plate is None:
+            plate = Image.open(plate_path).convert('RGB')
+            if plate.size != (W, H):
+                plate = plate.resize((W, H), Image.LANCZOS)
         k = 1 + 0.012 * smooth(t)
         bw, bh = round(W * k), round(H * k)
         bg = plate.resize((bw, bh), Image.LANCZOS).crop(((bw - W) // 2, (bh - H) // 2, (bw - W) // 2 + W, (bh - H) // 2 + H))
         blur = 7.0 * (W / 1920) * smooth(t / 0.8)
         if blur > 0.3:
             bg = bg.filter(ImageFilter.GaussianBlur(blur))
-        fg = Image.open(path).convert('RGBA')
+        fg = fg.convert('RGBA')
         if fg.size != (W, H):
             fg = fg.resize((W, H), Image.LANCZOS)
         im = bg.convert('RGBA')
         im.alpha_composite(fg)
-        im = im.convert('RGB')
-        for w, (qa, qw) in (FIRST if i == 1 else SIZES).items():
-            cur = im if w == W else im.resize((w, round(w * H / W)), Image.LANCZOS)
-            name = f'f-{i:03d}'
-            cur.save(dst / str(w) / f'{name}.avif', 'AVIF', quality=qa, speed=6)
-            cur.save(dst / str(w) / f'{name}.webp', 'WEBP', quality=qw, method=5)
-        print(i, flush=True)
+        encode(im.convert('RGB'), i, dst)
+
+
+def encode(im, i, dst):
+    for w, (qa, qw) in (FIRST if i == 1 else SIZES).items():
+        cur = im if w == W else im.resize((w, round(w * H / W)), Image.LANCZOS)
+        name = f'f-{i:03d}'
+        cur.save(dst / str(w) / f'{name}.avif', 'AVIF', quality=qa, speed=6)
+        cur.save(dst / str(w) / f'{name}.webp', 'WEBP', quality=qw, method=5)
+    print(i, flush=True)
 
 
 if __name__ == '__main__':

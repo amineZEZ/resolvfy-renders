@@ -25,3 +25,11 @@ fi
 # Herbe, sol et bois du héros (Poly Haven, CC0), versionnés dans assets/ph.
 mkdir -p "$A/ph"
 cp -Rn "$GITHUB_WORKSPACE/assets/ph/." "$A/ph/" 2>/dev/null || true
+# Atelier du héros : modèles, matières et HDRI scannés (Poly Haven, CC0) et vue de Manhattan
+# (Pexels n° 27100687, licence Pexels), téléchargés à la source plutôt que versionnés ici.
+if [ ! -f "$A/vue/nyc_27100687.jpg" ]; then
+  python3 -I "$GITHUB_WORKSPACE/ci/dl_assets.py" "$A"
+  mkdir -p "$A/vue"
+  curl -sSL -o "$A/vue/nyc_27100687.jpg" "https://images.pexels.com/photos/27100687/pexels-photo-27100687.jpeg"
+fi
+ls "$A/ph_models" | wc -l

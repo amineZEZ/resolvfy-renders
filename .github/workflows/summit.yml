@@ -30,8 +30,19 @@ jobs:
           a, b, n = ${{ inputs.first }}, ${{ inputs.last }}, ${{ inputs.per_job }}
           print(json.dumps([[s, min(s + n - 1, b)] for s in range(a, b + 1, n)]))")" >> "$GITHUB_OUTPUT"
 
+  # Un seul serveur télécharge les ressources et remplit le cache ; les autres partent ensuite du cache.
+  prime:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: ~/cache
+          key: blender-5.2.2-assets-v2
+      - run: ci/setup.sh
+
   render:
-    needs: plan
+    needs: [plan, prime]
     runs-on: ubuntu-latest
     timeout-minutes: 355
     strategy:
@@ -44,7 +55,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/cache
-          key: blender-5.2.2-assets-v1
+          key: blender-5.2.2-assets-v2
       - run: ci/setup.sh
       - name: Images ${{ matrix.range[0] }} à ${{ matrix.range[1] }}
         run: |
@@ -62,6 +73,7 @@ jobs:
           compression-level: 0
 
   still:
+    needs: prime
     if: ${{ inputs.first == '1' }}
     runs-on: ubuntu-latest
     timeout-minutes: 355
@@ -70,9 +82,9 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/cache
-          key: blender-5.2.2-assets-v1
+          key: blender-5.2.2-assets-v2
       - run: ci/setup.sh
-      - name: Plan fixe du sommet (appel final)
+      - name: Plan fixe de l'atelier (appel final)
         run: |
           mkdir -p out
           ~/cache/blender/blender -b --factory-startup -P scenes/summit.py -- \

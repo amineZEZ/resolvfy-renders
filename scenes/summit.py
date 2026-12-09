@@ -314,7 +314,7 @@ def desk():
         for sy in (-1, 1):
             x = DESK.x + sx * (DESK_W / 2 - 0.06)
             y = DESK.y + sy * (DESK_D / 2 - 0.05)
-            g = height(x, y) + 0.008  # posé sur le tapis
+            g = height(x, y)
             h = DESK_Z - DESK_T - g
             box('leg', (leg, leg, h), (x, y, g + h / 2), steel, bevel=0.002)
     # Ceinture sous le plateau.
@@ -403,14 +403,13 @@ def animate(cam, frames):
 
 def build(args):
     lib.reset()
-    lib.sky_world(sun_elev=SUN_ELEV, sun_rot=SUN_ROT, strength=1.0)
-    lib.sun_light(SUN_ELEV, SUN_ROT, strength=args.sun, color='#ffe2bf', angle=0.8)
+    atelier.lighting(args.sun)
     cam = lib.camera(C0, C0 + AXIS * 10, lens=LENS, fstop=8.0, focus=D0)
     desk()
     laptop(args.screen, args.screen_strength)
     mug((0.42, DESK.y + 0.06))
     parcels()
-    atelier.build(GROUND_Z, DESK.y, oak_material(), lib.simple_material('acier_noir', '#1d1e20', rough=0.42, metal=0.85))
+    atelier.build(GROUND_Z, DESK, DESK_Z, HINGE_Y)
     return cam
 
 
@@ -423,12 +422,12 @@ def main():
     p.add_argument('--frames', nargs=2, type=int, default=(1, 120))
     p.add_argument('--still', type=int)
     p.add_argument('--screen', default=str(TEX / 'ecran.png'))
-    p.add_argument('--screen-strength', type=float, default=5.0)
+    p.add_argument('--screen-strength', type=float, default=0.9)
     p.add_argument('--grass', type=float, default=240.0)
     p.add_argument('--nograss', action='store_true')
     p.add_argument('--opaque', action='store_true', help='ciel visible (aperçu), au lieu du fond transparent')
-    p.add_argument('--exposure', type=float, default=0.0)
-    p.add_argument('--sun', type=float, default=5.0)
+    p.add_argument('--exposure', type=float, default=2.6)
+    p.add_argument('--sun', type=float, default=4.5)
     p.add_argument('--dist', type=float, help='plan fixe : caméra reculée à D m de l’écran sur le même axe')
     p.add_argument('--save-blend')
     a = p.parse_args(argv)

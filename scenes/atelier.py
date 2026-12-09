@@ -1,11 +1,17 @@
 """Décor du héros : l'atelier d'expédition d'une boutique en ligne, dans un loft.
 
-Ce que fait Resolvfy (suivre les colis, prévenir les clients) se voit autour du
-bureau : étagères de colis Resolvfy prêts à partir, palette d'envois du jour,
-lumière du jour par une verrière d'atelier. Tout est procédural (aucun
-téléchargement) : brique peinte, béton ciré à joints sciés, acier noir.
+Tout ce qui se voit autour du bureau vient de scans réels (Poly Haven, CC0,
+assets/ph_models et assets/ph) : rayonnages acier et bois, plantes, fauteuil,
+lampes, cartons, fournitures. Les matières des murs, du sol et du plafond sont
+des photos scannées (brique peinte, béton ciré, plâtre), recolorées ici. Dehors,
+une vraie photo 360° (HDRI) d'une rue de Londres, vue par les verrières ; le
+soleil entre par la verrière du fond et pose ses carreaux de lumière au sol.
 
-build(floor_z, desk_y, sun_rot, sun_elev) ; repère de summit.py (caméra vers +y).
+Les colis Resolvfy (lib.make_parcel) remplissent les étagères : leurs hauteurs
+sont mesurées par lancer de rayons sur les modèles scannés, pour que chaque colis
+repose exactement sur sa tablette.
+
+build(floor, desk, desk_z, hinge_y, oak, steel) ; lighting(sun) ; repère de summit.py (caméra vers +y).
 """
 import math
 import random
@@ -15,138 +21,229 @@ from mathutils import Vector
 
 import lib
 
+MODELS = lib.ASSETS / 'ph_models'
+PH = lib.ASSETS / 'ph'
+HDRI = lib.ASSETS / 'bethnal_green_entrance_4k.exr'
+# Vue de la verrière : Midtown Manhattan photographié en hauteur (Pexels n° 27100687, licence Pexels :
+# usage commercial libre, sans attribution), 6000 × 4000, horizon à 37 % du haut, champ horizontal ≈ 66°.
+CITY = lib.ASSETS / 'vue' / 'nyc_27100687.jpg'
+CITY_HFOV, CITY_HORIZON, CITY_AIM = 50.0, 0.37, 7.0  # photo un peu resserrée ; centre à 7° à droite de l'axe
+CITY_RISE = 6.5  # horizon 6,5° au-dessus de l'œil : les tours dépassent la ligne d'horizon, on est à leur hauteur
+
 ROOM_X0, ROOM_X1 = -5.4, 5.6
-BACK_Y = 8.0
-FRONT_Y = -2.2
-CEIL = 4.2
-WALL_T = 0.3
+BACK_Y, FRONT_Y = 8.0, -2.4
+CEIL = 4.1
+WALL_T = 0.34
 
-WIN_X0, WIN_X1, WIN_Z0, WIN_Z1 = -0.4, 3.6, 0.9, 3.55        # verrière du mur du fond (au-dessus du plancher)
-SIDE_Y0, SIDE_Y1 = 2.6, 7.2                                    # baie du mur gauche, même hauteur
+WIN_X0, WIN_X1, WIN_Z0, WIN_Z1 = -0.95, 2.75, 0.82, 3.55   # verrière du fond
+SIDE_Y0, SIDE_Y1 = 2.4, 6.9                                  # verrière du mur gauche (hors champ : lumière)
+FRONT_X0, FRONT_X1 = -2.6, 2.6                               # baie derrière la caméra (lumière d'appoint)
+WORLD_ROT = 90.0
 
 
-# ----------------------------------------------------------------------------- matériaux
-def _coords(t, horizontal):
-    """Vecteur (horizontal, z) d'un mur : horizontal = 'x' ou 'y' (coordonnées objet)."""
+# ----------------------------------------------------------------------------- matières scannées
+def _maps(t, folder, vec):
+    name = folder.name
+    out = {}
+    for key, cs in (('Diffuse', 'sRGB'), ('nor_gl', 'Non-Color'), ('Rough', 'Non-Color'), ('AO', 'Non-Color')):
+        p = folder / f'{name}_{key}.jpg'
+        if not p.exists():
+            continue
+        img = lib.node(t, 'ShaderNodeTexImage')
+        img.image = lib.load_image(p, cs)
+        img.projection = 'BOX'
+        img.projection_blend = 0.15
+        t.links.new(vec, img.inputs['Vector'])
+        out[key] = img.outputs['Color']
+    p = folder / f'{name}_Displacement.png'
+    if p.exists():
+        img = lib.node(t, 'ShaderNodeTexImage')
+        img.image = lib.load_image(p, 'Non-Color')
+        img.projection = 'BOX'
+        img.projection_blend = 0.15
+        t.links.new(vec, img.inputs['Vector'])
+        out['Displacement'] = img.outputs['Color']
+    return out
+
+
+def _vec(t, size_m, offset=(0, 0, 0)):
+    """Coordonnées objet (en mètres, transformations appliquées) ramenées à la taille réelle du scan."""
     tc = lib.node(t, 'ShaderNodeTexCoord')
-    sep = lib.node(t, 'ShaderNodeSeparateXYZ')
-    t.links.new(tc.outputs['Object'], sep.inputs[0])
-    comb = lib.node(t, 'ShaderNodeCombineXYZ')
-    t.links.new(sep.outputs['X' if horizontal == 'x' else 'Y'], comb.inputs['X'])
-    t.links.new(sep.outputs['Z'], comb.inputs['Y'])
-    return comb.outputs[0], tc
+    mp = lib.node(t, 'ShaderNodeMapping')
+    mp.inputs['Location'].default_value = offset
+    mp.inputs['Scale'].default_value = (1 / size_m,) * 3
+    t.links.new(tc.outputs['Object'], mp.inputs['Vector'])
+    return mp.outputs['Vector'], tc
 
 
-def brick_wall(name, horizontal):
-    """Brique peinte en blanc : joints légèrement en creux, peinture irrégulière."""
+def _ramp(t, fac, c0, c1, p0=0.0, p1=1.0):
+    r = lib.node(t, 'ShaderNodeValToRGB')
+    r.color_ramp.elements[0].position = p0
+    r.color_ramp.elements[1].position = p1
+    r.color_ramp.elements[0].color = lib.srgb(c0)
+    r.color_ramp.elements[1].color = lib.srgb(c1)
+    t.links.new(fac, r.inputs['Fac'])
+    return r.outputs['Color']
+
+
+def _lum(t, color):
+    bw = lib.node(t, 'ShaderNodeRGBToBW')
+    t.links.new(color, bw.inputs['Color'])
+    return bw.outputs['Val']
+
+
+def _normal(t, m, b, strength, bump_from=None, bump_strength=0.0, distance=0.003):
+    nm = lib.node(t, 'ShaderNodeNormalMap')
+    nm.inputs['Strength'].default_value = strength
+    t.links.new(m['nor_gl'], nm.inputs['Color'])
+    out = nm.outputs['Normal']
+    if bump_from is not None:
+        bp = lib.node(t, 'ShaderNodeBump')
+        bp.inputs['Strength'].default_value = bump_strength
+        bp.inputs['Distance'].default_value = distance
+        t.links.new(bump_from, bp.inputs['Height'])
+        t.links.new(out, bp.inputs['Normal'])
+        out = bp.outputs['Normal']
+    t.links.new(out, b.inputs['Normal'])
+
+
+def painted_brick(name, offset=(0, 0, 0)):
+    """Brique peinte (scan Poly Haven, peinture bleue) repeinte en blanc cassé : la peinture garde
+    ses irrégularités, les joints restent creusés et plus sombres."""
     mat, t, b = lib.new_material(name)
-    vec, tc = _coords(t, horizontal)
-    br = lib.node(t, 'ShaderNodeTexBrick')
-    br.offset = 0.5
-    br.inputs['Scale'].default_value = 1.0
-    br.inputs['Brick Width'].default_value = 0.225
-    br.inputs['Row Height'].default_value = 0.075
-    br.inputs['Mortar Size'].default_value = 0.011
-    br.inputs['Mortar Smooth'].default_value = 0.35
-    br.inputs['Color1'].default_value = lib.srgb('#ecebe6')
-    br.inputs['Color2'].default_value = lib.srgb('#e2e0da')
-    br.inputs['Mortar'].default_value = lib.srgb('#cfccc4')
-    br.inputs['Bias'].default_value = 0.0
-    t.links.new(vec, br.inputs['Vector'])
-    noise = lib.node(t, 'ShaderNodeTexNoise')
-    noise.inputs['Scale'].default_value = 9.0
-    noise.inputs['Detail'].default_value = 8.0
-    t.links.new(tc.outputs['Object'], noise.inputs['Vector'])
-    m, fac, a, c, out = lib.mix_rgb(t, 'MULTIPLY')
-    fac.default_value = 0.16
-    t.links.new(br.outputs['Color'], a)
-    t.links.new(noise.outputs['Color'], c)
+    vec, _ = _vec(t, 1.8, offset)
+    m = _maps(t, PH / 'painted_brick', vec)
+    lum = _lum(t, m['Diffuse'])
+    col = _ramp(t, lum, '#b9b4aa', '#f6f4ef', 0.08, 0.5)
+    mix, fac, a, c, out = lib.mix_rgb(t, 'MULTIPLY')
+    fac.default_value = 0.35
+    t.links.new(col, a)
+    t.links.new(m['AO'], c)
     t.links.new(out, b.inputs['Base Color'])
-    b.inputs['Roughness'].default_value = 0.86
-    bump = lib.node(t, 'ShaderNodeBump')
-    bump.inputs['Strength'].default_value = 0.55
-    bump.inputs['Distance'].default_value = 0.004
-    h = lib.math_node(t, 'ADD', br.outputs['Fac'], lib.math_node(t, 'MULTIPLY', noise.outputs['Fac'], 0.25))
-    t.links.new(h, bump.inputs['Height'])
-    t.links.new(bump.outputs['Normal'], b.inputs['Normal'])
-    return mat
-
-
-def concrete_floor():
-    """Béton ciré gris clair : nuances, joints sciés tous les 3 m, rugosité qui varie (reflets doux)."""
-    mat, t, b = lib.new_material('beton')
-    tc = lib.node(t, 'ShaderNodeTexCoord')
-    n1 = lib.node(t, 'ShaderNodeTexNoise')
-    n1.inputs['Scale'].default_value = 0.35
-    n1.inputs['Detail'].default_value = 10.0
-    n1.inputs['Roughness'].default_value = 0.62
-    t.links.new(tc.outputs['Object'], n1.inputs['Vector'])
-    ramp = lib.node(t, 'ShaderNodeValToRGB')
-    ramp.color_ramp.elements[0].color = lib.srgb('#8f8a82')
-    ramp.color_ramp.elements[1].color = lib.srgb('#cfcac1')
-    t.links.new(n1.outputs['Fac'], ramp.inputs['Fac'])
-    joints = lib.node(t, 'ShaderNodeTexBrick')
-    joints.offset = 0.0
-    joints.inputs['Scale'].default_value = 1.0
-    joints.inputs['Brick Width'].default_value = 3.0
-    joints.inputs['Row Height'].default_value = 3.0
-    joints.inputs['Mortar Size'].default_value = 0.0025
-    joints.inputs['Color1'].default_value = (1, 1, 1, 1)
-    joints.inputs['Color2'].default_value = (1, 1, 1, 1)
-    joints.inputs['Mortar'].default_value = (0.55, 0.55, 0.55, 1)
-    shift = lib.node(t, 'ShaderNodeMapping')
-    shift.inputs['Location'].default_value = (1.15, 0.6, 0.0)  # aucun joint dans l'axe de la caméra
-    t.links.new(tc.outputs['Object'], shift.inputs['Vector'])
-    t.links.new(shift.outputs['Vector'], joints.inputs['Vector'])
-    m, fac, a, c, out = lib.mix_rgb(t, 'MULTIPLY')
-    fac.default_value = 1.0
-    t.links.new(ramp.outputs['Color'], a)
-    t.links.new(joints.outputs['Color'], c)
-    t.links.new(out, b.inputs['Base Color'])
-    n2 = lib.node(t, 'ShaderNodeTexNoise')
-    n2.inputs['Scale'].default_value = 1.6
-    n2.inputs['Detail'].default_value = 6.0
-    t.links.new(tc.outputs['Object'], n2.inputs['Vector'])
     rr = lib.node(t, 'ShaderNodeMapRange')
-    rr.inputs['To Min'].default_value = 0.16
-    rr.inputs['To Max'].default_value = 0.42
-    t.links.new(n2.outputs['Fac'], rr.inputs['Value'])
+    rr.inputs['To Min'].default_value = 0.62
+    rr.inputs['To Max'].default_value = 0.92
+    t.links.new(m['Rough'], rr.inputs['Value'])
     t.links.new(rr.outputs['Result'], b.inputs['Roughness'])
-    bump = lib.node(t, 'ShaderNodeBump')
-    bump.inputs['Strength'].default_value = 0.08
-    t.links.new(n1.outputs['Fac'], bump.inputs['Height'])
-    t.links.new(bump.outputs['Normal'], b.inputs['Normal'])
+    _normal(t, m, b, 1.0, m.get('Displacement'), 0.5, 0.012)
     return mat
 
 
-def plant_material():
-    """Feuille de sansevieria : vert profond à bandes claires, bord jaune pâle."""
-    mat, t, b = lib.new_material('feuille')
-    tc = lib.node(t, 'ShaderNodeTexCoord')
-    wave = lib.node(t, 'ShaderNodeTexWave')
-    wave.wave_type = 'BANDS'
-    wave.bands_direction = 'Z'
-    wave.inputs['Scale'].default_value = 26.0
-    wave.inputs['Distortion'].default_value = 6.0
-    wave.inputs['Detail'].default_value = 4.0
-    t.links.new(tc.outputs['Object'], wave.inputs['Vector'])
-    ramp = lib.node(t, 'ShaderNodeValToRGB')
-    ramp.color_ramp.elements[0].color = lib.srgb('#1d3b22')
-    ramp.color_ramp.elements[1].color = lib.srgb('#5c7f4a')
-    t.links.new(wave.outputs['Fac'], ramp.inputs['Fac'])
-    edge = lib.node(t, 'ShaderNodeSeparateXYZ')
-    t.links.new(tc.outputs['UV'], edge.inputs[0])
-    d = lib.math_node(t, 'ABSOLUTE', lib.math_node(t, 'SUBTRACT', edge.outputs['X'], 0.5))
-    e = lib.math_node(t, 'GREATER_THAN', d, 0.43)
-    m, fac, a, c, out = lib.mix_rgb(t)
-    t.links.new(e, fac)
-    t.links.new(ramp.outputs['Color'], a)
-    c.default_value = lib.srgb('#c9c27a')
+def polished_concrete():
+    """Béton ciré gris chaud : scan de sol béton, désaturé et éclairci, rugosité basse et variable
+    (reflets flous des verrières), grandes nuances qui cassent la répétition du motif."""
+    mat, t, b = lib.new_material('beton_cire')
+    vec, tc = _vec(t, 2.0)
+    m = _maps(t, PH / 'concrete_floor_02', vec)
+    hsv = lib.node(t, 'ShaderNodeHueSaturation')
+    hsv.inputs['Saturation'].default_value = 0.45
+    hsv.inputs['Value'].default_value = 1.6
+    flat, ffac, fa, fc, fout = lib.mix_rgb(t, 'MIX')
+    ffac.default_value = 0.55
+    t.links.new(m['Diffuse'], fa)
+    fc.default_value = lib.srgb('#77736c')
+    t.links.new(fout, hsv.inputs['Color'])
+    big = lib.node(t, 'ShaderNodeTexNoise')
+    big.inputs['Scale'].default_value = 0.22
+    big.inputs['Detail'].default_value = 3.0
+    t.links.new(tc.outputs['Object'], big.inputs['Vector'])
+    shade = _ramp(t, big.outputs['Fac'], '#c9c6c0', '#ffffff', 0.3, 0.7)
+    mix, fac, a, c, out = lib.mix_rgb(t, 'MULTIPLY')
+    fac.default_value = 1.0
+    t.links.new(hsv.outputs['Color'], a)
+    t.links.new(shade, c)
     t.links.new(out, b.inputs['Base Color'])
-    b.inputs['Roughness'].default_value = 0.38
-    b.inputs['Coat Weight'].default_value = 0.2
-    b.inputs['Subsurface Weight'].default_value = 0.08
+    rr = lib.node(t, 'ShaderNodeMapRange')
+    rr.inputs['To Min'].default_value = 0.13
+    rr.inputs['To Max'].default_value = 0.46
+    t.links.new(m['Rough'], rr.inputs['Value'])
+    t.links.new(rr.outputs['Result'], b.inputs['Roughness'])
+    _normal(t, m, b, 0.35)
+    b.inputs['Coat Weight'].default_value = 0.35
+    b.inputs['Coat Roughness'].default_value = 0.18
     return mat
+
+
+def plaster():
+    mat, t, b = lib.new_material('platre')
+    vec, _ = _vec(t, 1.0)
+    m = _maps(t, PH / 'white_plaster_02', vec)
+    col = _ramp(t, _lum(t, m['Diffuse']), '#d9d6cf', '#f4f2ee', 0.2, 0.8)
+    t.links.new(col, b.inputs['Base Color'])
+    b.inputs['Roughness'].default_value = 0.92
+    _normal(t, m, b, 0.6)
+    return mat
+
+
+def glass():
+    mat, t, b = lib.new_material('vitre')
+    b.inputs['Base Color'].default_value = (0.96, 0.98, 0.98, 1)
+    b.inputs['Roughness'].default_value = 0.0
+    b.inputs['Transmission Weight'].default_value = 1.0
+    b.inputs['IOR'].default_value = 1.52
+    return mat
+
+
+# ----------------------------------------------------------------------------- modèles scannés
+_LIB = {}
+
+
+def asset(name, scale=1.0, anchor='bottom'):
+    """Importe un modèle glTF une seule fois dans une collection cachée ; renvoie (collection, taille).
+    L'origine de l'instance est le centre du dessous (ou du dessus pour une suspension)."""
+    if name in _LIB:
+        return _LIB[name]
+    coll = bpy.data.collections.new('lib_' + name)
+    bpy.context.scene.collection.children.link(coll)
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=str(next((MODELS / name).glob('*.gltf'))))
+    new = [o for o in bpy.data.objects if o not in before]
+    for o in new:
+        for c in list(o.users_collection):
+            c.objects.unlink(o)
+        coll.objects.link(o)
+        if o.parent is None:
+            o.location *= scale
+            o.scale *= scale
+        if o.type == 'MESH':
+            for p in o.data.polygons:
+                p.use_smooth = True
+    bpy.context.view_layer.update()
+    pts = [o.matrix_world @ Vector(c) for o in new if o.type == 'MESH' for c in o.bound_box]
+    lo = Vector((min(p.x for p in pts), min(p.y for p in pts), min(p.z for p in pts)))
+    hi = Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts)))
+    coll.instance_offset = ((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, hi.z if anchor == 'top' else lo.z)
+    bpy.context.view_layer.layer_collection.children[coll.name].exclude = True
+    _LIB[name] = (coll, hi - lo)
+    return _LIB[name]
+
+
+def put(name, loc, rot=0.0, scale=1.0, lib_scale=1.0, anchor='bottom'):
+    coll, size = asset(name, lib_scale, anchor)
+    e = bpy.data.objects.new(name, None)
+    e.instance_type = 'COLLECTION'
+    e.instance_collection = coll
+    lib.link(e)
+    e.location = loc
+    e.rotation_euler.z = math.radians(rot)
+    e.scale = (scale,) * 3
+    return e, size * scale
+
+
+def levels_at(x, y, top, floor):
+    """Hauteurs des tablettes sous (x, y) : lancers de rayons verticaux successifs."""
+    bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
+    sc = bpy.context.scene
+    out, z = [], top
+    while z > floor + 0.02:
+        hit, loc, nor, _i, _o, _m = sc.ray_cast(dg, Vector((x, y, z)), Vector((0, 0, -1)))
+        if not hit:
+            break
+        if nor.z > 0.8:
+            out.append(loc.z)
+        z = loc.z - 0.045
+    return sorted(out)
 
 
 # ----------------------------------------------------------------------------- géométrie
@@ -165,8 +262,8 @@ def box(name, size, center, mat, bevel=0.0):
     return o
 
 
-def wall_with_opening(name, axis, fixed, a0, a1, z0, z1, hole, mat):
-    """Mur plein de a0 à a1 (le long de x ou y), de z0 à z1, percé de hole = (h0, h1, hz0, hz1) ou None."""
+def wall(name, axis, fixed, a0, a1, z0, z1, hole, mat):
+    """Mur de a0 à a1 (le long de x ou y), percé de hole = (h0, h1, hz0, hz1) ou None."""
     def piece(p0, p1, q0, q1, tag):
         if p1 - p0 < 1e-4 or q1 - q0 < 1e-4:
             return
@@ -185,24 +282,34 @@ def wall_with_opening(name, axis, fixed, a0, a1, z0, z1, hole, mat):
     piece(h0, h1, hz1, z1, 'haut')
 
 
-def steel_window(axis, fixed, h0, h1, z0, z1, steel, cols, rows):
-    """Verrière d'atelier : cadre et petits bois en acier noir, sans vitre (la baie reste ouverte au jour)."""
-    prof, depth = 0.045, 0.07
-
-    def bar(p, q, lp, lq):
+def steel_window(axis, fixed, h0, h1, z0, z1, steel, glass_mat, sill, cols, rows):
+    """Verrière d'atelier : cadre et petits bois en T d'acier noir, vitrage simple, appui en béton."""
+    def bar(p, q, lp, lq, depth, off=0.0):
         if axis == 'x':
-            box('verriere', (lp, depth, lq), (p, fixed, q), steel)
+            box('verriere', (lp, depth, lq), (p, fixed + off, q), steel, bevel=0.002)
         else:
-            box('verriere', (depth, lp, lq), (fixed, p, q), steel)
+            box('verriere', (depth, lp, lq), (fixed + off, p, q), steel, bevel=0.002)
     for k in range(cols + 1):
         p = h0 + (h1 - h0) * k / cols
-        bar(p, (z0 + z1) / 2, prof * (1.6 if k in (0, cols) else 1), z1 - z0)
+        edge = k in (0, cols)
+        bar(p, (z0 + z1) / 2, 0.06 if edge else 0.032, z1 - z0, 0.07 if edge else 0.05)
+        if not edge:
+            bar(p, (z0 + z1) / 2, 0.012, z1 - z0, 0.085)  # âme du T
     for k in range(rows + 1):
         q = z0 + (z1 - z0) * k / rows
-        bar((h0 + h1) / 2, q, h1 - h0, prof * (1.6 if k in (0, rows) else 1))
-    # Appui de fenêtre en acier, un peu en saillie.
+        edge = k in (0, rows)
+        bar((h0 + h1) / 2, q, h1 - h0, 0.06 if edge else 0.032, 0.07 if edge else 0.05)
+        if not edge:
+            bar((h0 + h1) / 2, q, h1 - h0, 0.012, 0.085)
     if axis == 'x':
-        box('appui', (h1 - h0 + 0.12, 0.16, 0.03), ((h0 + h1) / 2, fixed - 0.05, z0 - 0.015), steel)
+        g = box('vitre', (h1 - h0, 0.006, z1 - z0), ((h0 + h1) / 2, fixed + 0.012, (z0 + z1) / 2), glass_mat)
+        box('appui', (h1 - h0 + 0.1, WALL_T + 0.06, 0.05), ((h0 + h1) / 2, fixed - 0.03, z0 - 0.025), sill, bevel=0.004)
+    else:
+        g = box('vitre', (0.006, h1 - h0, z1 - z0), (fixed, (h0 + h1) / 2, (z0 + z1) / 2), glass_mat)
+    # La vitre reflète la pièce mais laisse passer le soleil et la lumière du jour.
+    g.visible_shadow = False
+    g.visible_diffuse = False
+    g.visible_volume_scatter = False
 
 
 def portal(name, loc, size, rot):
@@ -218,284 +325,253 @@ def portal(name, loc, size, rot):
     return o
 
 
-def shelving(x0, x1, y_back, floor, oak, steel, rng):
-    """Rayonnage acier et chêne contre le mur du fond, chargé de colis Resolvfy."""
-    depth, top = 0.46, 2.25
-    y0, y1 = y_back - depth, y_back
-    bays = 2
-    for k in range(bays + 1):
-        x = x0 + (x1 - x0) * k / bays
-        for y in (y0 + 0.02, y1 - 0.02):
-            box('montant', (0.035, 0.035, top), (x, y, floor + top / 2), steel, bevel=0.003)
-    levels = [0.12, 0.68, 1.24, 1.80, 2.22]
-    for z in levels:
-        box('tablette', (x1 - x0 + 0.04, depth, 0.026), ((x0 + x1) / 2, (y0 + y1) / 2, floor + z), oak, bevel=0.003)
-    sizes = [(0.40, 0.30, 0.26), (0.32, 0.24, 0.20), (0.30, 0.22, 0.18), (0.44, 0.33, 0.30), (0.24, 0.18, 0.14),
-             (0.36, 0.28, 0.22)]
-    n = 0
-    for li, z in enumerate(levels[:-1]):
-        room = levels[li + 1] - z - 0.04
-        for bay in range(bays):
-            bx0 = x0 + (x1 - x0) * bay / bays + 0.06
-            bx1 = x0 + (x1 - x0) * (bay + 1) / bays - 0.06
-            x = bx0
-            while True:
-                w, d, h = rng.choice(sizes)
-                if h > room:
-                    w, d, h = 0.30, 0.22, min(0.18, room - 0.02)
-                if x + w > bx1:
-                    break
-                n += 1
-                lib.make_parcel(W=w, D=d, H=h, name=f'p_shelf_{n}', seed=100 + n,
-                                label=(0.03, 0.02, 90) if rng.random() < 0.55 else None,
-                                location=(x + w / 2, y0 + depth / 2 + rng.uniform(-0.03, 0.03), floor + z + 0.013),
-                                rotation=rng.uniform(-4, 4), tone=rng.uniform(0.92, 1.06), logo_face='-Y')
-                # Parfois un second colis, plus petit, posé dessus.
-                if room - h > 0.2 and rng.random() < 0.4:
-                    n += 1
-                    lib.make_parcel(W=w * 0.8, D=d * 0.8, H=0.14, name=f'p_shelf_{n}', seed=100 + n, label=None,
-                                    location=(x + w / 2 + rng.uniform(-0.02, 0.02), y0 + depth / 2, floor + z + 0.013 + h),
-                                    rotation=rng.uniform(-8, 8), tone=rng.uniform(0.92, 1.06), logo_face='-Y')
-                x += w + rng.uniform(0.03, 0.07)
+def i_beam(y, x0, x1, z_top, steel):
+    """Poutre IPE en acier sous le plafond."""
+    L, cx = x1 - x0, (x0 + x1) / 2
+    box('ipe_haut', (L, 0.16, 0.012), (cx, y, z_top - 0.006), steel)
+    box('ipe_ame', (L, 0.008, 0.276), (cx, y, z_top - 0.15), steel)
+    box('ipe_bas', (L, 0.16, 0.012), (cx, y, z_top - 0.294), steel)
 
 
-def pallet_stack(cx, cy, floor, oak, rng):
-    """Palette des envois du jour : colis empilés, étiquettes face à la caméra."""
-    pine = lib.simple_material('pin', '#b8946a', rough=0.8)
-    for dy in (-0.5, 0.0, 0.5):
-        box('palette_planche', (1.2, 0.1, 0.022), (cx, cy + dy * 0.75, floor + 0.133), pine, bevel=0.002)
-    for dx in (-0.55, 0.0, 0.55):
-        box('palette_bloc', (0.1, 0.8, 0.1), (cx + dx, cy, floor + 0.05 + 0.011), pine, bevel=0.003)
-    for dy in (-0.33, 0.33):
-        box('palette_dessous', (1.2, 0.1, 0.022), (cx, cy + dy, floor + 0.011), pine, bevel=0.002)
-    z = floor + 0.144
-    layout = [
-        [(-0.31, -0.18, 0.56, 0.40, 0.36), (0.30, -0.18, 0.58, 0.40, 0.36), (-0.3, 0.22, 0.56, 0.36, 0.36), (0.3, 0.22, 0.56, 0.36, 0.36)],
-        [(-0.29, -0.16, 0.52, 0.38, 0.32), (0.28, -0.12, 0.50, 0.40, 0.32), (0.0, 0.24, 0.6, 0.32, 0.30)],
-        [(-0.12, -0.10, 0.46, 0.34, 0.28)],
-    ]
+def cable(points, radius, mat, name='cable'):
+    cu = bpy.data.curves.new(name, 'CURVE')
+    cu.dimensions = '3D'
+    cu.bevel_depth = radius
+    cu.bevel_resolution = 4
+    cu.resolution_u = 24
+    sp = cu.splines.new('BEZIER')
+    sp.bezier_points.add(len(points) - 1)
+    for bp, p in zip(sp.bezier_points, points):
+        bp.co = p
+        bp.handle_left_type = bp.handle_right_type = 'AUTO'
+    cu.materials.append(mat)
+    return lib.link(bpy.data.objects.new(name, cu))
+
+
+# ----------------------------------------------------------------------------- rayonnages chargés
+PARCEL_SIZES = [(0.40, 0.30, 0.26), (0.32, 0.24, 0.20), (0.30, 0.22, 0.17), (0.44, 0.32, 0.30), (0.25, 0.19, 0.14),
+                (0.36, 0.27, 0.22), (0.28, 0.28, 0.28)]
+
+
+def fill_level(x0, x1, y, z, room, depth, rng, tag, front_y, density=1.0):
+    """Range des colis Resolvfy de x0 à x1 sur une tablette (z), sous une hauteur libre room."""
+    x = x0 + rng.uniform(0.0, 0.05)
     n = 0
-    for layer in layout:
-        hmax = 0
-        for dx, dy, w, d, h in layer:
+    while True:
+        cands = [s for s in PARCEL_SIZES if s[2] < room - 0.015 and min(s[0], s[1]) < depth - 0.04]
+        if not cands:
+            return
+        w, d, h = rng.choice(cands)
+        if d > depth - 0.04 or (rng.random() < 0.4 and w < depth - 0.04):  # parfois posé de côté
+            w, d = d, w
+        if x + w > x1:
+            return
+        if rng.random() < 0.07 * (2 - density) ** 2:  # un vide, comme sur une vraie étagère
+            x += rng.uniform(0.12, 0.25)
+            continue
+        n += 1
+        yy = front_y + d / 2 + rng.uniform(0.01, 0.05)
+        lib.make_parcel(W=w, D=d, H=h, name=f'p_{tag}_{n}', seed=(hash((tag, n)) % 997) + 1,
+                        label=(0.03, 0.02, 90) if rng.random() < 0.6 else None,
+                        location=(x + w / 2, yy, z), rotation=rng.uniform(-3.5, 3.5),
+                        tone=rng.uniform(0.9, 1.07), logo_face='-Y')
+        if room - h > 0.2 and rng.random() < 0.6:
+            w2, d2, h2 = w * rng.uniform(0.7, 0.85), d * 0.85, min(0.16, room - h - 0.04)
             n += 1
-            lib.make_parcel(W=w, D=d, H=h, name=f'p_pal_{n}', seed=300 + n, label=(0.04, 0.03, 90) if dy < 0 else None,
-                            location=(cx + dx, cy + dy, z), rotation=rng.uniform(-3, 3), tone=rng.uniform(0.94, 1.05),
-                            logo_face='-Y')
-            hmax = max(hmax, h)
-        z += hmax
+            lib.make_parcel(W=w2, D=d2, H=h2, name=f'p_{tag}_{n}', seed=(hash((tag, n)) % 997) + 1, label=None,
+                            location=(x + w / 2 + rng.uniform(-0.02, 0.02), yy, z + h), rotation=rng.uniform(-9, 9),
+                            tone=rng.uniform(0.9, 1.07), logo_face='-Y')
+        x += w + rng.uniform(0.025, 0.06)
 
 
-def snake_plant(cx, cy, floor, scale=1.0, seed=0):
-    """Sansevieria en pot : feuilles en lame, dressées, légèrement vrillées."""
-    import bmesh
-    rng = random.Random(seed)
-    pot = lib.simple_material('pot', '#d9d4cb', rough=0.7)
-    soil = lib.simple_material('terre', '#2b2119', rough=1.0)
-    r, h = 0.17 * scale, 0.36 * scale
-    bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=r, depth=h, location=(cx, cy, floor + h / 2))
-    p = bpy.context.active_object
-    p.data.materials.append(pot)
-    bv = p.modifiers.new('bevel', 'BEVEL')
-    bv.width = 0.008
-    bv.segments = 3
-    for f in p.data.polygons:
-        f.use_smooth = True
-    bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=r * 0.93, depth=0.01, location=(cx, cy, floor + h - 0.02))
-    bpy.context.active_object.data.materials.append(soil)
-    leaf_mat = plant_material()
-    bm = bmesh.new()
-    uv = bm.loops.layers.uv.new('UVMap')
-    for k in range(15):
-        a = rng.uniform(0, 2 * math.pi)
-        rr = rng.uniform(0.0, r * 0.7)
-        bx, by = cx + rr * math.cos(a), cy + rr * math.sin(a)
-        L = rng.uniform(0.55, 0.95) * scale
-        W = rng.uniform(0.045, 0.07) * scale
-        lean = rng.uniform(0.04, 0.22)
-        yaw = rng.uniform(0, 2 * math.pi)
-        twist = rng.uniform(-0.8, 0.8)
-        segs = 14
-        rows = []
-        for i in range(segs + 1):
-            s = i / segs
-            width = W * (math.sin(math.pi * min(s * 1.05, 1.0)) ** 0.6 * (1 - 0.15 * s)) + 0.002
-            if s > 0.92:
-                width *= (1 - s) / 0.08
-            z = floor + h - 0.02 + L * s
-            off = lean * L * s * s
-            ang = yaw + twist * s
-            ox, oy = bx + off * math.cos(yaw), by + off * math.sin(yaw)
-            tx, ty = -math.sin(ang), math.cos(ang)
-            cup = 0.012 * scale
-            row = []
-            for j, u in enumerate((-1.0, -0.5, 0.0, 0.5, 1.0)):
-                nx, ny = math.cos(ang), math.sin(ang)
-                bend = cup * (1 - u * u)
-                row.append(bm.verts.new((ox + tx * u * width / 2 + nx * bend, oy + ty * u * width / 2 + ny * bend, z)))
-            rows.append(row)
-        for i in range(segs):
-            for j in range(4):
-                f = bm.faces.new((rows[i][j], rows[i][j + 1], rows[i + 1][j + 1], rows[i + 1][j]))
-                for loop, (uu, vv) in zip(f.loops, ((j / 4, i / segs), ((j + 1) / 4, i / segs),
-                                                    ((j + 1) / 4, (i + 1) / segs), (j / 4, (i + 1) / segs))):
-                    loop[uv].uv = (uu, vv)
-    me = bpy.data.meshes.new('sansevieria')
-    bm.to_mesh(me)
-    bm.free()
-    o = lib.link(bpy.data.objects.new('sansevieria', me))
-    me.materials.append(leaf_mat)
-    for f in me.polygons:
-        f.use_smooth = True
-    sol = o.modifiers.new('epaisseur', 'SOLIDIFY')
-    sol.thickness = 0.003
+def shelving_left(floor, rng):
+    """Trois rayonnages acier noir et bois clair côte à côte, à gauche de la verrière."""
+    xs = [-4.42, -3.31, -2.20]
+    shelf_y = BACK_Y - 0.27
+    for x in xs:
+        e, size = put('steel_frame_shelves_01', (x, shelf_y, floor), lib_scale=0.1)
+    w, d = size.x, size.y
+    front = shelf_y - d / 2 + 0.02
+    report = []
+    for i, x in enumerate(xs):
+        lv = [z for z in levels_at(x, shelf_y, floor + 2.6, floor) if z > floor + 0.05]
+        report.append([round(z, 3) for z in lv])
+        for k, z in enumerate(lv):
+            room = (lv[k + 1] - z - 0.035) if k + 1 < len(lv) else 0.36
+            if k + 1 == len(lv):  # dessus du rayonnage
+                if i == 0:
+                    put('potted_plant_02', (x + 0.05, shelf_y, z), rot=200, scale=0.8)
+                elif i == 1:
+                    fill_level(x - w / 2 + 0.08, x + 0.15, shelf_y, z, room, d, rng, f'top{i}', front, density=0.6)
+                    put('ceramic_vase_01', (x + 0.33, shelf_y, z), rot=30, scale=0.85)
+                continue
+            if k == 0 and i == 0:  # tablette basse : caisse et vieux carton
+                put('plastic_crate_01', (x - 0.25, shelf_y + 0.02, z), rot=90)
+                put('cardboard_box_01', (x + 0.22, shelf_y, z), rot=88, scale=0.82)
+                continue
+            if k == 0 and i == 2:
+                put('cardboard_box_01', (x - 0.2, shelf_y, z), rot=-92, scale=0.78)
+                fill_level(x + 0.05, x + w / 2 - 0.05, shelf_y, z, room, d, rng, f's{i}{k}', front)
+                continue
+            fill_level(x - w / 2 + 0.05, x + w / 2 - 0.05, shelf_y, z, room, d, rng, f's{i}{k}', front)
+    print('TABLETTES gauche', report, 'taille', tuple(round(v, 3) for v in size))
 
 
-def pendant(x, y, z, ceil, steel):
-    """Suspension industrielle : abat-jour conique en acier noir, ampoule chaude."""
-    bpy.ops.mesh.primitive_cone_add(vertices=64, radius1=0.21, radius2=0.04, depth=0.2, end_fill_type='NOTHING',
-                                    location=(x, y, z + 0.1))
-    shade = bpy.context.active_object
-    shade.data.materials.append(steel)
-    sol = shade.modifiers.new('epaisseur', 'SOLIDIFY')
-    sol.thickness = 0.002
-    for f in shade.data.polygons:
-        f.use_smooth = True
-    inner = lib.simple_material('abat_jour_int', '#f2efe8', rough=0.5)
-    shade.data.materials.append(inner)
-    sol.material_offset = 1
-    bulb = lib.simple_material('ampoule', '#fff1d6', emission='#ffd9a0', strength=40.0)
-    bpy.ops.mesh.primitive_uv_sphere_add(radius=0.045, location=(x, y, z + 0.03))
-    bpy.context.active_object.data.materials.append(bulb)
-    for f in bpy.context.active_object.data.polygons:
-        f.use_smooth = True
-    cord = lib.simple_material('cable', '#111112', rough=0.6)
-    bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=0.004, depth=ceil - z - 0.2, location=(x, y, (ceil + z + 0.2) / 2))
-    bpy.context.active_object.data.materials.append(cord)
-    lamp = bpy.data.lights.new('suspension', 'POINT')
-    lamp.energy = 60.0
-    lamp.shadow_soft_size = 0.05
-    lamp.color = lib.srgb('#ffcf94')[:3]
-    o = lib.link(bpy.data.objects.new('suspension', lamp))
-    o.location = (x, y, z + 0.02)
+def shelving_right(floor, rng):
+    """Grand rayonnage acier et bois à tiroirs, à droite de la verrière."""
+    x, y = 4.36, BACK_Y - 0.38
+    e, size = put('steel_frame_shelves_03', (x, y, floor))
+    front = y - size.y / 2 + 0.03
+    x0 = x - size.x / 2
+    bays = [(x0 + 0.05, x0 + 0.78), (x0 + 0.86, x0 + 1.52), (x0 + 1.60, x0 + size.x - 0.05)]
+    report = []
+    for b, (a0, a1) in enumerate(bays):
+        lv = [z for z in levels_at((a0 + a1) / 2, y, floor + 2.6, floor) if z > floor + 0.05]
+        report.append([round(z, 3) for z in lv])
+        for k, z in enumerate(lv):
+            room = (lv[k + 1] - z - 0.035) if k + 1 < len(lv) else 0.32
+            if k + 1 == len(lv) and b == 2:
+                put('potted_plant_04', (a1 - 0.2, y, z), rot=40, scale=1.4)
+                fill_level(a0, a1 - 0.36, y, z, room, size.y, rng, f'r{b}{k}', front, density=0.5)
+                continue
+            if room < 0.16:
+                continue
+            fill_level(a0, a1, y, z, room, size.y, rng, f'r{b}{k}', front)
+    print('TABLETTES droite', report, 'taille', tuple(round(v, 3) for v in size))
 
 
-def rug(cx, cy, w, d, floor):
-    """Tapis en jute tissé sous le bureau, bord en sergé plus foncé."""
-    mat, t, b = lib.new_material('jute')
-    tc = lib.node(t, 'ShaderNodeTexCoord')
-    wave = lib.node(t, 'ShaderNodeTexWave')
-    wave.inputs['Scale'].default_value = 160.0
-    wave.inputs['Distortion'].default_value = 1.2
-    wave.inputs['Detail'].default_value = 3.0
-    t.links.new(tc.outputs['Object'], wave.inputs['Vector'])
-    noise = lib.node(t, 'ShaderNodeTexNoise')
-    noise.inputs['Scale'].default_value = 40.0
-    t.links.new(tc.outputs['Object'], noise.inputs['Vector'])
-    ramp = lib.node(t, 'ShaderNodeValToRGB')
-    ramp.color_ramp.elements[0].color = lib.srgb('#8c7656')
-    ramp.color_ramp.elements[1].color = lib.srgb('#c9b28c')
-    mixv = lib.math_node(t, 'MULTIPLY', wave.outputs['Fac'], noise.outputs['Fac'])
-    t.links.new(lib.math_node(t, 'ADD', mixv, 0.25), ramp.inputs['Fac'])
-    t.links.new(ramp.outputs['Color'], b.inputs['Base Color'])
-    b.inputs['Roughness'].default_value = 0.95
-    b.inputs['Sheen Weight'].default_value = 0.4
-    bump = lib.node(t, 'ShaderNodeBump')
-    bump.inputs['Strength'].default_value = 0.6
-    bump.inputs['Distance'].default_value = 0.002
-    t.links.new(wave.outputs['Fac'], bump.inputs['Height'])
-    t.links.new(bump.outputs['Normal'], b.inputs['Normal'])
-    box('tapis', (w, d, 0.008), (cx, cy, floor + 0.004), mat, bevel=0.003)
-    border = lib.simple_material('tapis_bord', '#5b4a35', rough=0.95)
-    for sx in (-1, 1):
-        box('tapis_bord', (0.05, d, 0.0085), (cx + sx * (w / 2 - 0.025), cy, floor + 0.0043), border)
-    for sy in (-1, 1):
-        box('tapis_bord', (w, 0.05, 0.0085), (cx, cy + sy * (d / 2 - 0.025), floor + 0.0043), border)
+def pendants(desk_x, desk_y, top, ceiling):
+    """Deux suspensions industrielles au-dessus du bureau, ampoules chaudes allumées."""
+    for x in (desk_x - 0.55, desk_x + 0.85):
+        e, size = put('hanging_industrial_lamp', (x, desk_y + 0.55, top), rot=20, anchor='top', scale=0.9)
+        lamp = bpy.data.lights.new('ampoule', 'POINT')
+        lamp.energy = 35.0
+        lamp.shadow_soft_size = 0.04
+        lamp.color = lib.srgb('#ffcb8a')[:3]
+        o = lib.link(bpy.data.objects.new('ampoule', lamp))
+        o.location = (x, desk_y + 0.55, top - size.z + 0.09)
+        # Câble textile noir du plafond jusqu'au haut de la suspension.
+        cord = lib.simple_material('cable_textile', '#121213', rough=0.7)
+        cable([(x, desk_y + 0.55, ceiling - 0.005), (x, desk_y + 0.55, top - 0.01)], 0.0035, cord, 'cable_suspension')
 
 
-def exterieur(y, floor):
-    """Dehors, surexposé comme sur une photo d'intérieur : un fond chaud très clair derrière les verrières."""
-    mat = lib.simple_material('dehors', '#fbf6ee', rough=1.0, emission='#fff4e4', strength=6.0)
-    box('dehors_fond', (60.0, 0.5, 40.0), (0.0, y, floor + 10.0), mat)
-    box('dehors_gauche', (0.5, 40.0, 40.0), (ROOM_X0 - 14.0, 4.0, floor + 10.0), mat)
-    for o in [bpy.data.objects['dehors_fond'], bpy.data.objects['dehors_gauche']]:
-        o.visible_shadow = False
-        o.visible_diffuse = False
+def desk_dressing(desk, desk_z, hinge_y, floor):
+    """Le bureau d'un marchand qui travaille : lampe, crayons, plante grasse, câble MagSafe."""
+    y = desk.y
+    put('desk_lamp_arm_01', (0.82, y + 0.24, desk_z), rot=-120, scale=0.8)
+    put('stationery_supplies', (0.63, y - 0.04, desk_z), rot=-35)
+    put('potted_plant_04', (0.56, y + 0.24, desk_z), rot=10)
+    # Câble MagSafe (tressé, argent) : du flanc gauche du portable vers l'arrière du bureau, puis au sol.
+    port = (-0.1563, hinge_y - 0.028, desk_z + 0.0058)
+    braid = lib.simple_material('cable_tresse', '#d4d4d1', rough=0.62)
+    alu = lib.simple_material('magsafe', '#bfc1c4', rough=0.28, metal=1.0)
+    box('magsafe', (0.016, 0.0055, 0.0045), (port[0] - 0.008, port[1], port[2]), alu, bevel=0.0012)
+    back = y + 0.35
+    cable([(port[0] - 0.016, port[1], port[2]), (-0.21, port[1] + 0.01, desk_z + 0.0018),
+           (-0.235, hinge_y + 0.12, desk_z + 0.0018), (-0.22, back - 0.03, desk_z + 0.0018),
+           (-0.21, back + 0.02, desk_z - 0.04), (-0.18, back + 0.09, floor + 0.35),
+           (-0.12, back + 0.2, floor + 0.003), (0.15, back + 0.9, floor + 0.003), (0.5, BACK_Y - 0.06, floor + 0.003)],
+          0.0017, braid, 'cable_magsafe')
 
 
-def facade(y, floor):
-    """Immeuble de brique rouge en face de la verrière, fenêtres sombres en grille."""
-    mat, t, b = lib.new_material('facade')
-    vec, tc = _coords(t, 'x')
-    br = lib.node(t, 'ShaderNodeTexBrick')
-    br.inputs['Scale'].default_value = 1.0
-    br.inputs['Brick Width'].default_value = 0.23
-    br.inputs['Row Height'].default_value = 0.08
-    br.inputs['Mortar Size'].default_value = 0.012
-    br.inputs['Color1'].default_value = lib.srgb('#6c3527')
-    br.inputs['Color2'].default_value = lib.srgb('#7d4232')
-    br.inputs['Mortar'].default_value = lib.srgb('#b9ab98')
-    t.links.new(vec, br.inputs['Vector'])
-    win = lib.node(t, 'ShaderNodeTexBrick')
-    win.offset = 0.0
-    win.inputs['Scale'].default_value = 1.0
-    win.inputs['Brick Width'].default_value = 2.2
-    win.inputs['Row Height'].default_value = 3.1
-    win.inputs['Mortar Size'].default_value = 0.42
-    win.inputs['Color1'].default_value = lib.srgb('#1c232b')
-    win.inputs['Color2'].default_value = lib.srgb('#26303a')
-    win.inputs['Mortar'].default_value = (1, 1, 1, 1)
-    t.links.new(vec, win.inputs['Vector'])
-    m, fac, a, c, out = lib.mix_rgb(t, 'MULTIPLY')
-    fac.default_value = 1.0
-    t.links.new(br.outputs['Color'], a)
-    t.links.new(win.outputs['Color'], c)
-    t.links.new(out, b.inputs['Base Color'])
-    rough = lib.math_node(t, 'MULTIPLY_ADD', win.outputs['Fac'], 0.7)
-    rough.node.inputs[2].default_value = 0.15
-    t.links.new(rough, b.inputs['Roughness'])
-    box('facade', (40.0, 1.0, 30.0), (1.0, y, floor - 6.0 + 15.0), mat)
+def floor_props(floor, rng):
+    """Coin lecture à gauche (fauteuil, grande plante) et chariot d'envois du jour à droite."""
+    put('modern_arm_chair_01', (-1.95, 4.75, floor), rot=-55)
+    put('potted_plant_01', (-2.75, 5.35, floor), rot=70, scale=1.15)
+    put('potted_plant_01', (-1.25, BACK_Y - 0.5, floor), rot=160, scale=1.25)
+    # Envois du jour, empilés au sol à droite du bureau.
+    stack = [(2.15, 5.55, 0.0, 0.46, 0.34, 0.32, 8), (2.62, 5.5, 0.0, 0.44, 0.32, 0.30, -4), (2.4, 5.95, 0.0, 0.5, 0.36, 0.34, 3),
+             (2.2, 5.56, 0.32, 0.38, 0.29, 0.26, 12), (2.6, 5.52, 0.30, 0.36, 0.27, 0.22, -9), (2.38, 5.6, 0.58, 0.30, 0.22, 0.18, 4),
+             (2.42, 5.95, 0.34, 0.40, 0.30, 0.24, -6)]
+    for i, (x, y, z, w, d, h, r) in enumerate(stack):
+        lib.make_parcel(W=w, D=d, H=h, name=f'p_pile_{i}', seed=520 + i, label=(0.04, 0.03, 90) if i % 2 == 0 else None,
+                        location=(x, y, floor + z), rotation=r + rng.uniform(-2, 2), tone=rng.uniform(0.94, 1.05),
+                        logo_face='-Y')
 
 
-# ----------------------------------------------------------------------------- pièce
-def build(floor, desk_y, oak, steel):
+def city_view(eye_z, dist=68.0, strength=0.35):
+    """La ville derrière les vitres : la photo sur un grand panneau lointain, à l'échelle angulaire de
+    l'objectif qui l'a prise, horizon à hauteur d'œil (on est dans une tour, au même niveau que les toits).
+    Vue seulement par la caméra et dans les reflets ; la lumière du jour reste celle de l'HDRI."""
+    W = 2 * dist * math.tan(math.radians(CITY_HFOV / 2))
+    H = W * 4000 / 6000
+    cx = dist * math.tan(math.radians(CITY_AIM))
+    cz = eye_z + dist * math.tan(math.radians(CITY_RISE)) - (0.5 - CITY_HORIZON) * H
+    mat, t, b = lib.new_material('vue_manhattan')
+    for n in list(t.nodes):
+        if n.type == 'BSDF_PRINCIPLED':
+            t.nodes.remove(n)
+    out = next(n for n in t.nodes if n.type == 'OUTPUT_MATERIAL')
+    img = lib.node(t, 'ShaderNodeTexImage')
+    img.image = lib.load_image(CITY, 'sRGB')
+    img.extension = 'EXTEND'
+    em = lib.node(t, 'ShaderNodeEmission')
+    em.inputs['Strength'].default_value = strength
+    t.links.new(img.outputs['Color'], em.inputs['Color'])
+    t.links.new(em.outputs['Emission'], out.inputs['Surface'])
+    bpy.ops.mesh.primitive_plane_add(size=1, location=(cx, BACK_Y + dist, cz), rotation=(math.radians(90), 0, 0))
+    o = bpy.context.active_object
+    o.name = 'vue_manhattan'
+    o.scale = (W, H, 1)
+    o.data.materials.append(mat)
+    o.visible_diffuse = False
+    o.visible_shadow = False
+    o.visible_volume_scatter = False
+    return o
+
+
+# ----------------------------------------------------------------------------- pièce et lumière
+def lighting(sun_strength=4.5):
+    """Jour réel : HDRI d'une rue de Londres (vue par les verrières, éclaire la pièce) et soleil
+    derrière à gauche qui traverse la verrière du fond."""
+    lib.world_hdri(HDRI, strength=1.0, rotation=WORLD_ROT)
+    return lib.sun_light(32.0, -22.0, strength=sun_strength, color='#fff0dc', angle=0.55)
+
+
+def build(floor, desk, desk_z, hinge_y, eye_z=None):
     rng = random.Random(7)
-    wall_back = brick_wall('brique_fond', 'x')
-    wall_side = brick_wall('brique_cote', 'y')
-    plaster = lib.simple_material('plafond', '#efeee9', rough=0.9)
-    win_steel = lib.simple_material('acier_verriere', '#18191b', rough=0.45, metal=0.7)
+    brick = painted_brick('brique_peinte')
+    brick_side = painted_brick('brique_peinte_cote', offset=(0.37, 0.11, 0.0))
+    ceiling = plaster()
+    win_steel = lib.simple_material('acier_verriere', '#141517', rough=0.38, metal=0.6)
+    beam_steel = lib.simple_material('acier_poutre', '#1b1c1e', rough=0.5, metal=0.55)
+    gl = glass()
 
     bpy.ops.mesh.primitive_plane_add(size=1, location=((ROOM_X0 + ROOM_X1) / 2, (FRONT_Y + BACK_Y) / 2, floor))
     fl = bpy.context.active_object
     fl.name = 'sol'
     fl.scale = (ROOM_X1 - ROOM_X0 + 1, BACK_Y - FRONT_Y + 1, 1)
-    fl.data.materials.append(concrete_floor())
+    bpy.ops.object.transform_apply(scale=True)
+    fl.data.materials.append(polished_concrete())
 
     top = floor + CEIL
-    wall_with_opening('mur_fond', 'x', BACK_Y + WALL_T / 2, ROOM_X0 - WALL_T, ROOM_X1 + WALL_T, floor, top,
-                      (WIN_X0, WIN_X1, floor + WIN_Z0, floor + WIN_Z1), wall_back)
-    wall_with_opening('mur_gauche', 'y', ROOM_X0 - WALL_T / 2, FRONT_Y, BACK_Y, floor, top,
-                      (SIDE_Y0, SIDE_Y1, floor + WIN_Z0, floor + WIN_Z1), wall_side)
-    wall_with_opening('mur_droit', 'y', ROOM_X1 + WALL_T / 2, FRONT_Y, BACK_Y, floor, top, None, wall_side)
-    wall_with_opening('mur_avant', 'x', FRONT_Y - WALL_T / 2, ROOM_X0 - WALL_T, ROOM_X1 + WALL_T, floor, top, None, wall_side)
+    wall('mur_fond', 'x', BACK_Y + WALL_T / 2, ROOM_X0 - WALL_T, ROOM_X1 + WALL_T, floor, top,
+         (WIN_X0, WIN_X1, floor + WIN_Z0, floor + WIN_Z1), brick)
+    wall('mur_gauche', 'y', ROOM_X0 - WALL_T / 2, FRONT_Y, BACK_Y, floor, top,
+         (SIDE_Y0, SIDE_Y1, floor + WIN_Z0, floor + WIN_Z1), brick_side)
+    wall('mur_droit', 'y', ROOM_X1 + WALL_T / 2, FRONT_Y, BACK_Y, floor, top, None, brick_side)
+    wall('mur_avant', 'x', FRONT_Y - WALL_T / 2, ROOM_X0 - WALL_T, ROOM_X1 + WALL_T, floor, top,
+         (FRONT_X0, FRONT_X1, floor + WIN_Z0, floor + WIN_Z1), brick_side)
     box('plafond', (ROOM_X1 - ROOM_X0 + 2 * WALL_T, BACK_Y - FRONT_Y + 2 * WALL_T, 0.2),
-        ((ROOM_X0 + ROOM_X1) / 2, (FRONT_Y + BACK_Y) / 2, top + 0.1), plaster)
-    # Poutres apparentes en acier sous le plafond.
-    for y in (0.5, 3.5, 6.5):
-        box('poutre', (ROOM_X1 - ROOM_X0, 0.16, 0.3), ((ROOM_X0 + ROOM_X1) / 2, y, top - 0.15), win_steel)
+        ((ROOM_X0 + ROOM_X1) / 2, (FRONT_Y + BACK_Y) / 2, top + 0.1), ceiling)
+    for y in (0.6, 3.4, 6.2):
+        i_beam(y, ROOM_X0, ROOM_X1, top, beam_steel)
 
-    steel_window('x', BACK_Y + 0.02, WIN_X0, WIN_X1, floor + WIN_Z0, floor + WIN_Z1, win_steel, cols=6, rows=4)
-    steel_window('y', ROOM_X0 - 0.02, SIDE_Y0, SIDE_Y1, floor + WIN_Z0, floor + WIN_Z1, win_steel, cols=6, rows=4)
-    portal('portail_fond', ((WIN_X0 + WIN_X1) / 2, BACK_Y + WALL_T, floor + (WIN_Z0 + WIN_Z1) / 2),
-           (WIN_X1 - WIN_X0, WIN_Z1 - WIN_Z0), (math.radians(-90), 0, 0))
-    portal('portail_cote', (ROOM_X0 - WALL_T, (SIDE_Y0 + SIDE_Y1) / 2, floor + (WIN_Z0 + WIN_Z1) / 2),
-           (WIN_Z1 - WIN_Z0, SIDE_Y1 - SIDE_Y0), (0, math.radians(90), 0))
+    sill = lib.simple_material('appui_beton', '#b9b5ad', rough=0.7)
+    steel_window('x', BACK_Y + 0.05, WIN_X0, WIN_X1, floor + WIN_Z0, floor + WIN_Z1, win_steel, gl, sill, cols=6, rows=4)
+    steel_window('y', ROOM_X0 - 0.05, SIDE_Y0, SIDE_Y1, floor + WIN_Z0, floor + WIN_Z1, win_steel, gl, sill, cols=7, rows=4)
+    steel_window('x', FRONT_Y - 0.05, FRONT_X0, FRONT_X1, floor + WIN_Z0, floor + WIN_Z1, win_steel, gl, sill, cols=8, rows=4)
+    zc = floor + (WIN_Z0 + WIN_Z1) / 2
+    portal('portail_fond', ((WIN_X0 + WIN_X1) / 2, BACK_Y + WALL_T + 0.02, zc), (WIN_X1 - WIN_X0, WIN_Z1 - WIN_Z0),
+           (math.radians(-90), 0, 0))
+    portal('portail_gauche', (ROOM_X0 - WALL_T - 0.02, (SIDE_Y0 + SIDE_Y1) / 2, zc), (WIN_Z1 - WIN_Z0, SIDE_Y1 - SIDE_Y0),
+           (0, math.radians(-90), 0))
+    portal('portail_avant', ((FRONT_X0 + FRONT_X1) / 2, FRONT_Y - WALL_T - 0.02, zc), (FRONT_X1 - FRONT_X0, WIN_Z1 - WIN_Z0),
+           (math.radians(90), 0, 0))
 
-    exterieur(BACK_Y + 16.0, floor)
-    rug(0.2, desk_y + 0.05, 2.5, 1.7, floor)
-    shelving(-4.6, -1.5, BACK_Y - 0.03, floor, oak, steel, rng)
-    pallet_stack(2.55, BACK_Y - 1.25, floor, oak, rng)
-    snake_plant(-1.05, BACK_Y - 0.55, floor, scale=1.15, seed=3)
-    snake_plant(4.25, BACK_Y - 0.6, floor, scale=1.0, seed=9)
-    pendant(-0.6, desk_y + 1.4, floor + 2.25, top, win_steel)
-    pendant(1.25, desk_y + 1.4, floor + 2.25, top, win_steel)
+    city_view(floor + 1.555 if eye_z is None else eye_z)
+    shelving_left(floor, rng)
+    shelving_right(floor, rng)
+    floor_props(floor, rng)
+    pendants(desk.x, desk.y, top - 0.78, top)  # bas des abat-jour vers 2,2 m
+    desk_dressing(desk, desk_z, hinge_y, floor)
