@@ -41,6 +41,18 @@ def save(im, stem, widths, quality_avif=60, quality_webp=82):
         print('  ', f'{stem}-{w}', cur.size)
 
 
+def near_soften(im, start=0.42, radius=3.2, strength=0.9):
+    """Flou progressif vers le bas du cadre (nuages proches) : la profondeur de champ
+    d'un objectif, qui gomme aussi les taches du débruitage dans les ombres du volume."""
+    import numpy as np
+
+    h = im.height
+    y = np.clip((np.arange(h) / h - start) / (1 - start), 0, 1)
+    m = (y * y * (3 - 2 * y) * strength * 255).astype('uint8')
+    mask = Image.fromarray(np.repeat(m[:, None], im.width, axis=1))
+    return Image.composite(im.filter(ImageFilter.GaussianBlur(radius)), im, mask)
+
+
 def plate():
     p = SRC / 'hero_plate.png'
     if not p.exists():
@@ -48,6 +60,7 @@ def plate():
     im = Image.open(p).convert('RGB')
     if im.size != FRAME:
         im = im.resize(FRAME, Image.LANCZOS)
+    im = near_soften(im)
     im = grain(im)
     save(im, 'nuages', [2880, 1920, 1280], quality_avif=58)
 

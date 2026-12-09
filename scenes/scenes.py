@@ -163,6 +163,7 @@ def main():
     p.add_argument('--nodenoise', action='store_true')
     p.add_argument('--save-blend')
     p.add_argument('--view')
+    p.add_argument('--border', nargs=4, type=float, help='recadrage x0 x1 y0 y1 (fractions, y depuis le bas)')
     a = p.parse_args(argv)
     cfg = SCENES[a.scene](a)
     res = tuple(a.res) if a.res else cfg['res']
@@ -192,6 +193,10 @@ def main():
     if cfg.get('transparent'):
         scene.render.film_transparent = True
         scene.render.image_settings.color_mode = 'RGBA'
+    if a.border:
+        r = scene.render
+        r.use_border, r.use_crop_to_border = True, True
+        r.border_min_x, r.border_max_x, r.border_min_y, r.border_max_y = a.border
     if a.save_blend:
         lib.bpy.ops.wm.save_as_mainfile(filepath=a.save_blend)
     lib.render(a.out)
