@@ -23,12 +23,15 @@ from mathutils import Vector, noise
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import lib  # noqa: E402
+import mac_layout as ML  # noqa: E402
+import macbook  # noqa: E402
+import atelier  # noqa: E402
 
 ASSETS, TEX = lib.ASSETS, lib.TEX
 PH = ASSETS / 'ph'
 
 # --- Caméra : celle de la plaque, qui avance le long de son axe ------------------
-SUN_ELEV, SUN_ROT, CAM_Z = 5.0, -68.0, 380.0
+SUN_ELEV, SUN_ROT, CAM_Z = 30.0, -55.0, 1.555  # soleil derrière à gauche ; sol de l'atelier à z = 0
 PITCH = math.radians(8.0)
 LENS = 32.0
 AXIS = Vector((0.0, math.cos(PITCH), -math.sin(PITCH)))
@@ -36,11 +39,10 @@ C0 = Vector((0.0, 0.0, CAM_Z))
 D0, D1 = 5.0, 0.255  # distance à l'écran : au départ, à l'arrivée
 SCREEN = C0 + AXIS * D0  # centre de la dalle de l'écran
 
-# --- Ordinateur (format 14 pouces) ---------------------------------------------------
-BASE_W, BASE_D, BASE_H = 0.3125, 0.2212, 0.0118
-LID_H, LID_T = 0.2204, 0.0058
+# --- Ordinateur : 14 pouces façon MacBook Pro (cotes dans mac_layout.py) -------------------
+BASE_W, BASE_D, BASE_H = ML.BASE_W, ML.BASE_D, ML.BASE_H
 TILT = math.radians(8.0)  # écran incliné vers l'arrière : face à l'axe de la caméra
-LID_C = 0.1102  # du bas du capot au centre de la dalle
+LID_C = ML.APP_C  # du bas du capot au centre de l'application affichée
 HINGE_Y = SCREEN.y - LID_C * math.sin(TILT)
 DESK_Z = SCREEN.z - BASE_H - LID_C * math.cos(TILT)  # dessus du bureau
 DESK_H = 0.74
@@ -65,20 +67,8 @@ def fbm(x, y, octaves=5, seed=0.0):
 
 
 def height(x, y):
-    """Sommet : un plateau un peu bosselé autour du bureau, qui plonge vers les nuages."""
-    near_desk = 1.0 - smooth(0.9, 2.4, math.hypot(x - DESK.x, (y - DESK.y) * 1.2))
-    h = 0.22 * fbm(x / 4.0, y / 4.0, 4, 3.1) + 0.05 * fbm(x * 1.1, y * 1.1, 4, 7.7)
-    h *= 1.0 - 0.85 * near_desk
-    # Bord du sommet : il passe 1,5 m derrière le bureau, puis le terrain plonge vers les nuages.
-    cx, cy = 0.4, 4.6
-    ry = 1.95 if y > cy else 4.6
-    ex, ey = (x - cx) / 5.2, (y - cy) / ry
-    r = math.hypot(ex, ey) + 0.11 * fbm(x / 2.4, y / 2.4, 3, 1.9) + 0.035 * fbm(x * 1.3, y * 1.3, 3, 8.2)
-    if r > 0.9:
-        k = r - 0.9
-        h -= 6.0 * k + 140.0 * k ** 2.0
-        h += 1.6 * k * fbm(x * 0.9, y * 0.9, 5, 5.3)  # rochers du rebord
-    return GROUND_Z + h
+    """Sol de l'atelier : béton plat."""
+    return GROUND_Z
 
 
 GROUND_Y0 = 1.2  # --dist le recule pour les plans larges
@@ -324,7 +314,7 @@ def desk():
         for sy in (-1, 1):
             x = DESK.x + sx * (DESK_W / 2 - 0.06)
             y = DESK.y + sy * (DESK_D / 2 - 0.05)
-            g = height(x, y) - 0.02  # un peu enfoncé dans l'herbe
+            g = height(x, y) + 0.008  # posé sur le tapis
             h = DESK_Z - DESK_T - g
             box('leg', (leg, leg, h), (x, y, g + h / 2), steel, bevel=0.002)
     # Ceinture sous le plateau.
@@ -335,66 +325,8 @@ def desk():
         box('apron', (0.022, DESK_D - 0.1, 0.05), (DESK.x + sx * (DESK_W / 2 - 0.06), DESK.y, z), steel, bevel=0.002)
 
 
-def screen_material(image_path, strength):
-    mat, t, bsdf = lib.new_material('screen')
-    bsdf.inputs['Base Color'].default_value = (0.0, 0.0, 0.0, 1)
-    # Dalle mate antireflet : l'image reste lisible même face au ciel.
-    bsdf.inputs['Roughness'].default_value = 0.55
-    bsdf.inputs['Specular IOR Level'].default_value = 0.03
-    img = lib.node(t, 'ShaderNodeTexImage')
-    img.image = lib.load_image(image_path, 'sRGB')
-    img.interpolation = 'Cubic'
-    uv = lib.node(t, 'ShaderNodeTexCoord')
-    t.links.new(uv.outputs['UV'], img.inputs['Vector'])
-    t.links.new(img.outputs['Color'], bsdf.inputs['Emission Color'])
-    bsdf.inputs['Emission Strength'].default_value = strength
-    return mat
-
-
 def laptop(screen_image, strength):
-    alu = lib.simple_material('alu', '#8f9297', rough=0.34, metal=1.0)
-    bezel = lib.simple_material('bezel', '#050506', rough=0.18)
-    deck_mat, t, b = lib.new_material('deck')
-    img = lib.node(t, 'ShaderNodeTexImage')
-    img.image = lib.load_image(TEX / 'clavier.png', 'sRGB')  # textures_summit.py
-    uv = lib.node(t, 'ShaderNodeTexCoord')
-    t.links.new(uv.outputs['UV'], img.inputs['Vector'])
-    t.links.new(img.outputs['Color'], b.inputs['Base Color'])
-    t.links.new(img.outputs['Alpha'], b.inputs['Alpha'])
-    b.inputs['Roughness'].default_value = 0.55
-
-    cx, cy = SCREEN.x, HINGE_Y - BASE_D / 2
-    box('lap_base', (BASE_W, BASE_D, BASE_H), (cx, cy, DESK_Z + BASE_H / 2), alu, bevel=0.0035, segments=4)
-    bpy.ops.mesh.primitive_plane_add(size=1, location=(cx, cy, DESK_Z + BASE_H + 0.0002))
-    deck = bpy.context.active_object
-    deck.name = 'lap_keys'
-    deck.scale = (BASE_W - 0.002, BASE_D - 0.002, 1)
-    bpy.ops.object.transform_apply(scale=True)
-    deck.data.materials.append(deck_mat)
-
-    # Capot : pivote autour de la charnière (bord arrière du socle).
-    pivot = lib.link(bpy.data.objects.new('lid_pivot', None))
-    pivot.location = (cx, HINGE_Y, DESK_Z + BASE_H)
-    lid = box('lap_lid', (BASE_W, LID_T, LID_H), (0, LID_T / 2, LID_H / 2), alu, bevel=0.003, segments=4)
-    lid.parent = pivot
-    # Dalle : verre noir, puis zone active éclairée (face à la caméra, côté -y).
-    bpy.ops.mesh.primitive_plane_add(size=1, location=(0, -0.0004, LID_H / 2), rotation=(math.radians(90), 0, 0))
-    glass = bpy.context.active_object
-    glass.name = 'lap_glass'
-    glass.scale = (BASE_W - 0.004, LID_H - 0.004, 1)
-    bpy.ops.object.transform_apply(scale=True)
-    glass.data.materials.append(bezel)
-    glass.parent = pivot
-    aw, ah = BASE_W - 0.0145, LID_H - 0.0205
-    bpy.ops.mesh.primitive_plane_add(size=1, location=(0, -0.0007, LID_C), rotation=(math.radians(90), 0, 0))
-    disp = bpy.context.active_object
-    disp.name = 'lap_display'
-    disp.scale = (aw, ah, 1)
-    bpy.ops.object.transform_apply(scale=True)
-    disp.data.materials.append(screen_material(screen_image, strength))
-    disp.parent = pivot
-    pivot.rotation_euler = (-TILT, 0, 0)
-    return disp
+    return macbook.build(SCREEN.x, HINGE_Y, DESK_Z, TILT, screen_image, strength)
 
 
 def mug(loc):
@@ -472,20 +404,13 @@ def animate(cam, frames):
 def build(args):
     lib.reset()
     lib.sky_world(sun_elev=SUN_ELEV, sun_rot=SUN_ROT, strength=1.0)
-    lib.sun_light(SUN_ELEV, SUN_ROT, strength=14.0, color='#ffc68f')
+    lib.sun_light(SUN_ELEV, SUN_ROT, strength=args.sun, color='#ffe2bf', angle=0.8)
     cam = lib.camera(C0, C0 + AXIS * 10, lens=LENS, fstop=8.0, focus=D0)
-    g = ground()
-    if not args.nograss:
-        scatter_grass(g, density=args.grass)
     desk()
     laptop(args.screen, args.screen_strength)
     mug((0.42, DESK.y + 0.06))
     parcels()
-    # Rebond de la mer de nuages (invisible) : la lumière froide qui remonte d'en bas.
-    bpy.ops.mesh.primitive_plane_add(size=4000, location=(0, 0, GROUND_Z - 70))
-    plane = bpy.context.active_object
-    plane.data.materials.append(lib.simple_material('bounce', '#e9eef6', rough=1.0))
-    plane.visible_camera = False
+    atelier.build(GROUND_Z, DESK.y, oak_material(), lib.simple_material('acier_noir', '#1d1e20', rough=0.42, metal=0.85))
     return cam
 
 
@@ -502,7 +427,8 @@ def main():
     p.add_argument('--grass', type=float, default=240.0)
     p.add_argument('--nograss', action='store_true')
     p.add_argument('--opaque', action='store_true', help='ciel visible (aperçu), au lieu du fond transparent')
-    p.add_argument('--exposure', type=float, default=-1.2)
+    p.add_argument('--exposure', type=float, default=0.0)
+    p.add_argument('--sun', type=float, default=5.0)
     p.add_argument('--dist', type=float, help='plan fixe : caméra reculée à D m de l’écran sur le même axe')
     p.add_argument('--save-blend')
     a = p.parse_args(argv)
@@ -510,11 +436,11 @@ def main():
         global GROUND_Y0
         GROUND_Y0 = -8.0
     cam = build(a)
-    scene = lib.render_settings(res=tuple(a.res), samples=a.samples, exposure=a.exposure, look='AgX - Base Contrast',
+    scene = lib.render_settings(res=tuple(a.res), samples=a.samples, exposure=a.exposure, look='AgX - Medium High Contrast',
                                 volume_bounces=0)
     scene.render.use_persistent_data = True
-    scene.render.film_transparent = not a.opaque
-    scene.render.image_settings.color_mode = 'RGB' if a.opaque else 'RGBA'
+    scene.render.film_transparent = False  # décor complet : plus de plaque de nuages
+    scene.render.image_settings.color_mode = 'RGB'
     scene.render.image_settings.color_depth = '8'
     animate(cam, (1, 120))
     if a.save_blend:

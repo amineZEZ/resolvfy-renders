@@ -76,7 +76,7 @@ jobs:
         run: |
           mkdir -p out
           ~/cache/blender/blender -b --factory-startup -P scenes/summit.py -- \
-            --out out/sommet.png --res ${{ inputs.res }} --samples 160 --dist 7.5 2>&1 | grep -E 'Saved|Error|error' | tail -20
+            --out out/sommet.png --res ${{ inputs.res }} --samples 160 --dist 6.8 2>&1 | grep -E 'Saved|Error|error' | tail -20
       - uses: actions/upload-artifact@v4
         with:
           name: sommet

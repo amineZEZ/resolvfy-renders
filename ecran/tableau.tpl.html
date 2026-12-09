@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Resolvfy · tableau de bord (écran du héros, v2)</title>
-<!-- Capturé en 1490 × 1000 à l'échelle 2,577 (3840 × 2577, 4K) : l'écran de l'ordinateur dans la
+<!-- Capturé en 1490 × 931 à l'échelle 2,577 (3840 × 2399, 4K, format de la dalle d'un 14 pouces sous l'encoche) : l'écran de l'ordinateur dans la
      scène 3D, puis l'image sur laquelle le défilement du héros se termine. Format de la dalle (1,49).
      Généré depuis tableau.tpl.html par build_ecran.py (le logotype y est injecté). -->
 <style>
@@ -17,7 +17,7 @@
   --text: #f4f5f7; --muted: #8d919b; --dim: #5c606a;
   --blue: #3a74ff; --blue-d: #0054f9; --blue-l: #9dbaff; --green: #3ccf86; --amber: #f5b14a; --red: #f0625a; --violet: #9b7bff;
 }
-html, body { width: 1490px; height: 1000px; background: var(--bg); color: var(--text); font-family: Inter, sans-serif; font-size: 13px; -webkit-font-smoothing: antialiased; overflow: hidden; font-feature-settings: 'cv11', 'ss01'; }
+html, body { width: 1490px; height: %%H%%px; background: var(--bg); color: var(--text); font-family: Inter, sans-serif; font-size: 13px; -webkit-font-smoothing: antialiased; overflow: hidden; font-feature-settings: 'cv11', 'ss01'; }
 .app { display: grid; grid-template-columns: 232px 1fr; height: 100%; }
 
 /* Barre latérale */
@@ -201,7 +201,6 @@ main { padding: 20px 28px 24px; display: flex; flex-direction: column; gap: 18px
             <div class="ev"><i style="background:rgba(245,177,74,.14);color:#f8c97c"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 8v5M12 16.5v.5"/><circle cx="12" cy="12" r="9"/></svg></i><div><b>Retard détecté</b><small>#1042 · date promise dépassée de 2 jours</small></div><time>08:59:58</time></div>
             <div class="ev"><i style="background:rgba(58,116,255,.16);color:var(--blue-l)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12V8H6a2 2 0 0 1 0-4h12v4M4 6v12a2 2 0 0 0 2 2h14v-4"/><circle cx="17" cy="14" r="1"/></svg></i><div><b>Code créé dans Shopify</b><small>MERCI-K7P2WQ9D · 10 % · usage unique</small></div><time>09:00:00</time></div>
             <div class="ev"><i style="background:rgba(60,207,134,.13);color:#7fe3b0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16v12H4z"/><path d="M4 7l8 6 8-6"/></svg></i><div><b>E-mail vérifié et envoyé</b><small>0 écart avec les faits · Camille R.</small></div><time>09:00:01</time></div>
-            <div class="ev"><i style="background:rgba(155,123,255,.15);color:#c3b0ff"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></i><div><b>Chat Boutique</b><small>Thomas B. a suivi son colis sur le site</small></div><time>09:12:40</time></div>
             <div class="ev"><i style="background:rgba(60,207,134,.13);color:#7fe3b0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.2 4.2L19 7"/></svg></i><div><b>Dossier clos</b><small>#1027 · livré, client satisfait</small></div><time>09:31:07</time></div>
           </div>
         </div>
@@ -232,7 +231,7 @@ document.querySelectorAll('[data-spark]').forEach((svg, k) => {
 });
 (function chart() {
   const el = document.getElementById('chart');
-  const W = 700, H = 452, L = 34, R = 12, T = 14, B = 28;
+  const W = 700, H = %%CH%%, L = 34, R = 12, T = 14, B = 28;
   const days = ['mer.', 'jeu.', 'ven.', 'sam.', 'dim.', 'lun.', 'mar.'];
   const late = [11, 12, 14, 8, 6, 16, 15], told = [10, 12, 13, 8, 5, 14, 14];
   const max = 20, x = (i) => L + (i * (W - L - R)) / (days.length - 1), y = (v) => T + (1 - v / max) * (H - T - B);
